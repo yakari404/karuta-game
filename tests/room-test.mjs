@@ -157,6 +157,7 @@ await A.send({ t: "start" });
 let st = A.state();
 ok(st.phase === "play" && st.deckLen === 14 && st.field.length === 12, "開始：10枚＋自由札2＋特別札2＝14枚、取り札12枚");
 ok(JSON.stringify(B.state().field) === JSON.stringify(st.field), "全員の取り札の並びが同じ");
+{ const d = (await R.instance()).core.deck; ok(["45", "46"].includes(d.at(-1)) && ["45", "46"].includes(d.at(-2)) && d.slice(0, -2).every((id) => id !== "45" && id !== "46"), "特別札2枚は山札のいちばん最後"); }
 const P8 = await connect(code, "pppppppp-0008", "P8");
 ok(P8.client.inbox.some((m) => m.t === "error" && m.code === "playing"), "対戦中は新しい人は入れない");
 

@@ -1038,3 +1038,42 @@ body.is-home .gal { height: 100vh; height: 100dvh; min-height: 560px; }
 /* 画廊の背景：額の後ろの白い光（楕円）と、床の弧の上端の線をなくし、なめらかな紙色のグラデーションだけにする */
 .gal-bg .a3 { display: none; }
 .gal { background: linear-gradient(180deg, #f8f1e5 0%, #f7efe2 45%, #f3e8d5 70%, #efe2ca 100%); }
+
+/* 授業モードの上のバー（1 / 46・遊び方・全画面）：上に貼りつけない。下にスクロールしても札にかぶらない */
+.game-bar { position: relative; top: auto; background: none; }
+/* 画廊の札の説明：題名は改行しないで1行、国名は次の行 */
+.gal-cap b { white-space: nowrap; }
+.gal-cap small { display: block; }
+
+/* ヘッダー：メニューはロゴのすぐ右（左寄せ）。右はしは言語切り替え用にあけておく */
+.header-inner { justify-content: flex-start; gap: 8px; }
+.header-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.header-end:empty { display: none; }
+.menu-btn { margin-left: auto; order: 3; }
+.header-end { order: 2; }
+@media (min-width: 960px) {
+  .site-nav { margin-left: clamp(16px, 3vw, 44px); }
+  .header-end:empty { display: flex; } /* 言語ボタンが入る前から右側の場所を確保 */
+}
+
+/* 画廊の ← → ボタン：左右の端に、額の高さの真ん中で対称に置く */
+.gal-nav {
+  position: absolute; left: clamp(8px, 2.4vw, 36px); right: clamp(8px, 2.4vw, 36px);
+  top: 47%; transform: translateY(-50%); bottom: auto;
+  display: flex; justify-content: space-between; gap: 0; pointer-events: none; z-index: 5;
+}
+.gal-nav > * { pointer-events: auto; }
+@media (min-width: 900px) { .gal-nav { top: 46%; } }
+@media (max-width: 699px) { .gal-nav { top: 38%; transform: translateY(-50%); } .gal-arrow { width: 40px; height: 40px; } }
+@media (max-height: 560px) and (orientation: landscape) { .gal-nav { top: 50%; transform: translateY(-50%); } }
+/* PC版メニュー：文字を改行させない。せまい画面（960〜1199px）では間隔と文字を少しつめる */
+@media (min-width: 960px) {
+  .site-nav a { white-space: nowrap; }
+}
+@media (min-width: 960px) and (max-width: 1199px) {
+  .header-inner { padding-left: 12px; padding-right: 12px; }
+  .site-nav { margin-left: 10px; }
+  .site-nav a { padding: 8px 8px 4px; font-size: .84rem; }
+  .nav-sep { margin: 0 2px; }
+  .logo-en { font-size: 1.35rem; }
+}

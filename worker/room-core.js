@@ -299,12 +299,8 @@ export class RoomCore {
     const normal = shuffle(NORMAL_IDS).slice(0, s.count);
     this.freeUsed = s.free ? this.freePool().used.map((c) => c.id) : [];
     const deck = shuffle(normal.concat(this.freeUsed));
-    if (s.special) {
-      // 特別札は5枚目より後に、間をあけて入れる
-      const len = deck.length, sp = shuffle(SPECIAL_IDS);
-      const pos = sp.map((_, i) => 5 + Math.floor(i * (len - 5) / sp.length + Math.random() * (len - 5) / sp.length));
-      for (let i = sp.length - 1; i >= 0; i--) deck.splice(Math.min(pos[i], deck.length), 0, sp[i]);
-    }
+    // 特別札（を・ん）は話し合いの札なので、いちばん最後にまとめて出す
+    if (s.special) deck.push(...shuffle(SPECIAL_IDS));
     this.deck = deck;
     this.field = shuffle(deck.filter((id) => !SPECIAL_IDS.includes(id)));
     this.next();
