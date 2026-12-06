@@ -1,0 +1,19 @@
+{
+  "name": "atarimae-karuta",
+  "version": "1.0.0",
+  "private": true,
+  "description": "当たり前カルタ（WORLD KARUTA）— 異文化カルタのWebサイト。授業モード・ロボット対戦・みんなで対戦（2〜6人オンライン）・自由札。",
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "test": "node tests/config-check.mjs && node tests/room-test.mjs",
+    "check": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,30 @@
+# ─────────────────────────────────────────────
+# 当たり前カルタ（WORLD KARUTA） Cloudflare Workers 設定
+# GitHub に置くと、Cloudflare Workers Builds が自動で公開します。
+#   デプロイコマンド: npx wrangler deploy
+# Workers Free プランだけで動きます（有料機能は使っていません）。
+# ─────────────────────────────────────────────
+
+# Worker の名前（＝公開アドレス https://atarimae-karuta.<アカウント名>.workers.dev ）
+# Cloudflare の画面で入れる「プロジェクト名 / Worker 名」と同じにしてください。
+name = "atarimae-karuta"
+main = "worker/index.js"
+compatibility_date = "2025-04-01"
+
+# workers.dev のアドレスで公開する
+workers_dev = true
+
+# ページ（HTML・CSS・JS・画像）は public フォルダの中身をそのまま配信
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# オンライン対戦のルーム：Durable Object（無料プランで使える SQLite 版）
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "KarutaRoom"
+
+# Durable Object の作成記録（一度公開したら、この tag は変えないでください）
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["KarutaRoom"]

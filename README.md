@@ -1,0 +1,137 @@
+# 当たり前カルタ（WORLD KARUTA）
+
+异文化歌牌「当たり前カルタ」的网站。有授業モード、ロボット対戦和みんなで対戦（2〜6 人联机）三种模式，也可以制作自由札。
+
+部署方式：**GitHub 网页上传文件 → Cloudflare Workers Builds 自动部署**。
+
+- 全程不需要 Mac 终端，也不需要在本地安装 Node.js 或 Wrangler。
+- 只使用 Cloudflare Workers **免费套餐**：Workers、SQLite 版 Durable Objects、WebSocket Hibernation API。
+- 不使用任何付费 API、服务器、数据库或域名。
+
+---
+
+## 一、项目结构
+
+```
+atarimae-karuta/
+├─ public/                 ← 网站本体（只有这个文件夹会被公开）
+│   ├─ index.html
+│   ├─ css/style.css
+│   ├─ js/app.js, js/data.js
+│   └─ img/
+│       ├─ front/01〜46.webp   读札正面
+│       ├─ back/01〜46.webp    读札背面（说明）
+│       ├─ tori/01〜46.webp    取札
+│       └─ tori-back.webp, free-*.webp（自由札模板）
+├─ worker/
+│   ├─ index.js            ← Worker 入口（API + Durable Object「KarutaRoom」）
+│   └─ room-core.js        ← 联机房间的全部规则（抢牌判定、得分、进度、自由札）
+├─ tests/                  ← 自动测试（不会被公开）
+├─ .github/workflows/test.yml  ← GitHub 上传后自动跑测试
+├─ wrangler.toml           ← Cloudflare 设置（Worker 名、静态资源、Durable Object）
+├─ package.json
+├─ .gitignore
+└─ dev-server.mjs          ← 本地预览用（部署不需要）
+```
+
+---
+
+## 二、第一次设置（只做一次）
+
+### 1. 把文件上传到 GitHub
+
+1. 打开 https://github.com 并登录。点右上角「＋」→「New repository」。
+2. Repository name 填 `atarimae-karuta`。选 Public 或 Private 都可以（Private 也能免费部署）。**不要**勾选「Add a README」。点「Create repository」。
+3. 在 Mac 上解压 `atarimae-karuta-github.zip`，里面有两个文件夹：`第1次上传` 和 `第2次上传`。
+   - GitHub 网页一次最多上传 100 个文件，本项目共 159 个，所以分两次。
+   - 第1次 67 个，第2次 92 个。
+4. **先在访达里按 `Command + Shift + .`（句号）显示隐藏文件。** 这样才能看到 `.gitignore` 和 `.github` 这两个以点开头的项目。
+5. **第1次上传：**
+   1. 在新仓库页面点「**uploading an existing file**」（已有文件时点「Add file → Upload files」）。
+   2. 打开 `第1次上传` 文件夹，选中里面的**全部内容**（`public`、`worker`、`tests`、`.github`、`wrangler.toml`、`package.json`、`.gitignore`、`dev-server.mjs`、`README.md`），一起拖进浏览器的上传区域。
+      - 不要拖 `第1次上传` 这个文件夹本身。
+      - 建议用 Chrome，拖文件夹时会保留里面的结构。
+   3. 点「**Commit changes**」。
+6. **第2次上传：**
+   1. 在 GitHub 仓库里依次点 `public` → `img`，进入 `public/img` 这一页。
+   2. 点「Add file → Upload files」，把 `第2次上传` 里的 `back` 和 `tori` 两个文件夹拖进去。
+   3. 点「**Commit changes**」。
+7. 检查：
+   - 仓库首页第一层能看到 `public`、`worker`、`wrangler.toml` 等（不在其他文件夹里面）。
+   - `public/img` 里有 `front`、`back`、`tori` 三个文件夹，各 46 张图。
+   - 仓库上方「Actions」第一次可能显示红色，因为第1次上传时图片还不全。第2次上传后会重新测试，变成绿色 ✔ 就没问题。
+
+> 如果你的仓库里已经有旧版本文件：旧的根目录 `index.html`、`css`、`js`、`img` 现在都移进了 `public/`。请在 GitHub 上删掉旧的那几项（打开文件夹 → 右上角「…」→ Delete directory），避免混淆。
+
+### 2. 在 Cloudflare 连接 GitHub
+
+1. 打开 https://dash.cloudflare.com 并登录（没有账号就免费注册，不需要绑卡）。
+2. 左侧菜单「**Compute (Workers)**」→「**Workers & Pages**」→ 右上「**Create application**」→ 选择「**Import a repository**」（导入仓库）。
+3. 点「Connect GitHub」，授权 Cloudflare 访问刚才的仓库（可以只授权 `atarimae-karuta` 这一个）。
+4. 选择仓库 `atarimae-karuta`，填写设置：
+
+| 设置项 | 填写内容 |
+|---|---|
+| Project name（Worker 名） | `atarimae-karuta`（**必须**和 wrangler.toml 里的 name 一致） |
+| Production branch（生产分支） | `main` |
+| Root directory（根目录） | 留空（就是 `/`） |
+| Build command（构建命令） | **留空** |
+| Deploy command（部署命令） | `npx wrangler deploy` |
+| Non-production branch deploy command | 保持默认即可（下一步会关掉非生产分支的构建） |
+| Environment variables / Build variables（环境变量） | **不需要添加任何变量** |
+| API token | 选择让 Cloudflare 自动创建（默认） |
+
+5. 点「**Deploy**」（部署）。第一次大约需要 1〜3 分钟。
+6. 完成后会显示网址：`https://atarimae-karuta.<你的账号名>.workers.dev`。
+
+### 3. 建议的设置
+
+- 打开该 Worker →「Settings」→「Build」→「Branch control」。把「Builds for non-production branches」**关掉**，只在 `main` 更新时部署，可以节省免费额度。
+- 在同一个 Worker 的「Settings」→「Domains & Routes」里，确认 `workers.dev` 是 Enabled。
+
+---
+
+## 三、以后怎么更新网站
+
+1. 让 AI 修改后，拿到新的文件。
+2. 在 GitHub 仓库里进入对应的文件夹（例如 `public/js`），点「Add file → Upload files」，把新文件拖进去（同名文件会被覆盖）。
+3. 点「Commit changes」。
+4. Cloudflare 会自动开始部署，1〜3 分钟后网站自动更新。
+   - 进度在 Cloudflare 的 Worker 页面 →「Deployments」查看。
+   - 测试结果在 GitHub 仓库上方的「Actions」查看（绿色 ✔ = 测试全部通过）。
+
+只改一个文件时，只上传那一个文件就可以。
+如果 GitHub 的「Actions」显示红色 ✘，点进去可以看到哪一项测试失败。把那段文字发给 AI 即可。
+
+---
+
+## 四、免费套餐与费用说明
+
+| 使用的功能 | 免费套餐 | 本网站的用法 |
+|---|---|---|
+| Workers | 每天 10 万次请求 | 只有 API 和联机会调用 Worker；页面和图片作为静态资源发送，不计入 Worker 次数 |
+| 静态资源（Assets） | 免费 | `public/` 里的全部文件 |
+| Durable Objects（SQLite 版） | 免费套餐可用 | 1 个房间 = 1 个 Durable Object |
+| WebSocket Hibernation | 等待时不计费 | 没人操作时房间会休眠，有消息时自动醒来，状态从存储恢复 |
+| Alarm | 免费套餐可用 | 用于 25 秒时间到、自动下一张、空房间清理 |
+
+- 不需要绑定信用卡，不会自动开通付费服务。超过免费额度时，当天的请求会被拒绝，不会产生费用。
+- 房间里没人以后，约 30 分钟内房间数据会被自动删除，不占存储空间。
+
+---
+
+## 五、联机是怎么实现的（参考）
+
+- 每个房间码对应一个 Durable Object「KarutaRoom」。谁先抢到、得分、进度全部由服务器判定，再发给所有人，所以每个人看到的结果一致。
+- 自由札：
+  - 每位玩家的文字先发送，照片再一张一张单独发送。这是因为 Cloudflare 的 WebSocket 一条消息最大 1MB。
+  - 相同假名的自由札，只使用先进入房间的那位玩家的牌。
+  - 服务器为每个连接记录已发送的牌，同一张牌不会重复发送。断线重连的人和后来加入的人都会收到全部的牌。
+- 房间状态和自由札（每张牌单独一个键，SQLite 单个值上限 2MB）保存在 Durable Object 的存储里。房间休眠或醒来后可以从断点继续。
+
+---
+
+## 六、本地预览（可选，部署不需要）
+
+如果电脑里有 Node.js：`node dev-server.mjs` → 打开 http://localhost:8787（联机也能用）。
+测试：`node tests/config-check.mjs` 和 `node tests/room-test.mjs`（不需要 npm install）。
