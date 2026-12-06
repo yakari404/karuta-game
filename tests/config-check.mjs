@@ -60,4 +60,17 @@ const bad = [...refs].filter((r) => !exists("public/" + r.split(/[?#]/)[0]));
 ok(!bad.length, "index.html・style.css が読むファイルが全部ある" + (bad.length ? " 不足: " + bad.join(",") : ""));
 ok(!/localhost|127\.0\.0\.1/.test(read("public/js/app.js") + html), "本番のページが localhost に依存していない");
 
+// 英語版：札 46 組の英文・英語の札の画像・画面の訳がそろっている
+{
+  const ctx = { window: {} };
+  new Function("window", read("public/js/data-en.js") + "\n" + read("public/js/i18n-en.js"))(ctx.window);
+  const E = ctx.window.KARUTA_CARDS_EN || {}, ids = Object.keys(E);
+  ok(ids.length === 46 && ids.every((id) => E[id].code && E[id].title && E[id].yomi && E[id].text), "英語の札の文（data-en.js）46 組がそろっている");
+  const missImg = [];
+  for (const id of ids) for (const d of ["front", "back", "tori"]) if (!exists("public/img/en/" + d + "/" + id + ".webp")) missImg.push(d + "/" + id);
+  ok(!missImg.length, "英語の札の画像 138 枚がある" + (missImg.length ? " 不足: " + missImg.slice(0, 5).join(",") : ""));
+  ok(Object.keys(ctx.window.KARUTA_EN || {}).length > 300, "画面の英訳（i18n-en.js）が読み込める");
+  ok(/localStorage\.getItem\("karuta-lang"\) === "en" \? "en" : "ja"/.test(read("public/js/app.js")), "最初に開いたときは日本語（英語は選んだときだけ）");
+}
+
 console.log("\n合計 " + n + " 項目 すべて成功");

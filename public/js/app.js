@@ -5,6 +5,22 @@
 (function () {
   "use strict";
 
+  /* ---------------- 言語（日本語 / English） ----------------
+     はじめは日本語。右上で English を選んだ人だけ英語になる（選んだ言語はこの端末に記憶）。
+     T("日本語の文") → 英語のときは js/i18n-en.js の訳、日本語のときはそのまま */
+  var LANG = (function () { try { return localStorage.getItem("karuta-lang") === "en" ? "en" : "ja"; } catch (e) { return "ja"; } })();
+  var EN = LANG === "en";
+  var EN_TEXT = window.KARUTA_EN || {};
+  var MISSING = {};
+  function T(s) {
+    if (!EN) return s;
+    var v = EN_TEXT[s];
+    if (v == null) { MISSING[s] = 1; return s; }
+    return v;
+  }
+  window.__karutaMissing = MISSING;
+  document.documentElement.lang = EN ? "en" : "ja";
+
   /* ---------------- 小さな道具 ---------------- */
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -24,12 +40,12 @@
   }
   /* 読み上げ用：漢字を読みに置き換える（読み間違い防止） */
   function speechText(s) {
-    return String(s || "").replace(RE_BAR, "$2").replace(RE_KANJI, "$2").replace(/\//g, "、");
+    return String(s || "").replace(RE_BAR, "$2").replace(RE_KANJI, "$2").replace(/\//g, EN ? " " : "、");
   }
   /* 振り仮名なしの文字 */
   function plain(s) { return String(s || "").replace(/《[^》]*》/g, "").replace(/｜/g, "").replace(/\//g, " "); }
   function lines(s) {
-    return String(s || "").split("/").filter(Boolean).map(function (l) { return '<span class="line">' + ruby(l) + "</span>"; }).join("");
+    return String(s || "").split("/").filter(Boolean).map(function (l) { return '<span class="line">' + ruby(l) + "</span>"; }).join(EN ? " " : ""); /* 英語は行の間に空白を入れる */
   }
   function shuffle(a) {
     a = a.slice();
@@ -100,7 +116,7 @@
       }
       return list[0] || null;
     }
-    function estimate(text) { return 1200 + text.length * 210; }
+    function estimate(text) { return 1200 + text.length * (/[\u3040-\u9fff]/.test(text) ? 210 : 85); }
     function stop() {
       if (current) { current.done(); current = null; }
       if (ok) synth.cancel();
@@ -125,7 +141,7 @@
         current = { done: done };
         if (btn) btn.classList.add("speaking");
         if (!ok) {
-          if (!warned) { warned = true; toast("このブラウザは音声の読み上げに対応していません"); }
+          if (!warned) { warned = true; toast(T("このブラウザは音声の読み上げに対応していません")); }
           guard = setTimeout(done, estimate(text));
           return;
         }
@@ -145,7 +161,29 @@
   })();
 
   /* ---------------- カード ---------------- */
-  var BASE = window.KARUTA_CARDS || [];
+  /* ひらがな → 英語版の札の記号（A, KA, SHI …）。英語版の札と同じ。濁音などは一般的なローマ字 */
+  var CODE = {};
+  (function () {
+    var en = window.KARUTA_CARDS_EN || {};
+    (window.KARUTA_CARDS || []).forEach(function (c) { if (en[c.id]) CODE[c.kana] = en[c.id].code; });
+    var extra = { "が": "GA", "ぎ": "GI", "ぐ": "GU", "げ": "GE", "ご": "GO", "ざ": "ZA", "じ": "JI", "ず": "ZU", "ぜ": "ZE", "ぞ": "ZO",
+      "だ": "DA", "ぢ": "JI", "づ": "ZU", "で": "DE", "ど": "DO", "ば": "BA", "び": "BI", "ぶ": "BU", "べ": "BE", "ぼ": "BO",
+      "ぱ": "PA", "ぴ": "PI", "ぷ": "PU", "ぺ": "PE", "ぽ": "PO" };
+    for (var k in extra) if (!CODE[k]) CODE[k] = extra[k];
+  })();
+  function code(kana) { return CODE[kana] || kana || ""; }
+  /* 札に表示する記号：日本語＝ひらがな、英語＝英字の記号 */
+  function mark(kana) { return EN ? code(kana) : kana; }
+  /* かっこ：日本語は（ ）、英語は ( ) */
+  /* 英語の順位：1st, 2nd, 3rd … */
+  function ordinal(n) { var v = n % 100; return n + (v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
+  function paren(x) { return EN ? " (" + x + ")" : "（" + x + "）"; }
+
+  /* 英語のときは、英語版の札の文（題名・国名・読み句・説明）に差しかえる。札の番号とひらがな（判定に使う）は同じ */
+  var BASE = (window.KARUTA_CARDS || []).map(function (c) {
+    var e = EN && window.KARUTA_CARDS_EN && window.KARUTA_CARDS_EN[c.id];
+    return e ? Object.assign({}, c, { country: e.country, title: e.title, yomi: e.yomi, text: e.text, code: e.code }) : c;
+  });
   var FREE_KEY = "karuta-free-v1";
   function freeRaw() { return store(FREE_KEY) || []; }
   function freeCards() {
@@ -160,35 +198,36 @@
   function findCard(id) { return allCards().filter(function (c) { return c.id === id; })[0]; }
   /* ページの見出し：左にタイトル、右上に遊び方ボタン */
   function pageHead(title, help) {
-    return '<div class="page-head"><h1 class="page-title">' + ruby(title) + '</h1><button type="button" class="btn btn-sm help-btn" data-help="' + help + '">？ ' + ruby("遊《あそ》び方《かた》") + "</button></div>";
+    return '<div class="page-head"><h1 class="page-title">' + ruby(title) + '</h1><button type="button" class="btn btn-sm help-btn" data-help="' + help + '">？ ' + ruby(T("遊《あそ》び方《かた》")) + "</button></div>";
   }
-  function cardName(c) { return "「" + c.kana + "」" + plain(c.title); }
-  function kanaTag(c) { return "「" + esc(c.kana) + "」"; }
+  function cardName(c) { return EN ? code(c.kana) + " · " + plain(c.title) : "「" + c.kana + "」" + plain(c.title); }
+  function kanaTag(c) { return EN ? '<span class="code-tag">' + esc(code(c.kana)) + "</span> · " : "「" + esc(c.kana) + "」"; }
 
-  var FACE_LABEL = { yomi: "読み札", yomiBack: "読み札（裏）", tori: "取り札" };
+  var FACE_LABEL = { yomi: T("読み札"), yomiBack: T("読み札（裏）"), tori: T("取り札") };
   /* which: yomi（絵） / yomiBack（読み句） / tori（取り札） / back（取り札の裏） */
   function face(c, which) {
-    if (which === "back") return '<div class="kcard"><img src="img/tori-back.webp" alt="取り札の裏" loading="lazy" decoding="async"></div>';
-    var alt = c.kana + "の" + FACE_LABEL[which] + "（" + plain(c.title) + "）";
+    if (which === "back") return T('<div class="kcard"><img src="img/tori-back.webp" alt="取り札の裏" loading="lazy" decoding="async"></div>');
+    var alt = EN ? FACE_LABEL[which] + " (" + code(c.kana) + " · " + plain(c.title) + ")" : c.kana + "の" + FACE_LABEL[which] + "（" + plain(c.title) + "）";
     if (c.type !== "free") {
       /* 画像は面ごとのフォルダに分けてある（GitHub のブラウザ画面から100枚ずつ上げられるように） */
       var dir = which === "yomi" ? "front" : which === "yomiBack" ? "back" : "tori";
+      if (EN) dir = "en/" + dir;   /* 英語版の札の画像 */
       return '<div class="kcard"><img src="img/' + dir + "/" + c.id + '.webp" alt="' + esc(alt) + '" loading="lazy" decoding="async"></div>';
     }
     var lang = c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "";
-    var ribbon = '<span class="free-ribbon">自由札</span>';
+    var ribbon = T('<span class="free-ribbon">自由札</span>');
     if (which === "yomi") {
       return '<div class="kcard" role="img" aria-label="' + esc(alt) + '"><img src="img/free-yomi.webp" alt="">' +
         (c.image ? '<div class="free-illust"><img src="' + esc(c.image) + '" alt=""></div>' : "") +
-        '<div class="free-kana-wrap"><span>' + esc(c.kana) + "</span></div>" + ribbon + "</div>";
+        '<div class="free-kana-wrap"><span>' + esc(mark(c.kana)) + "</span></div>" + ribbon + "</div>";
     }
     if (which === "yomiBack") {
       return '<div class="kcard" role="img" aria-label="' + esc(alt) + '"><img src="img/free-yomi-back.webp" alt="">' +
-        '<div class="free-kana-wrap"><span>' + esc(c.kana) + "</span></div>" +
+        '<div class="free-kana-wrap"><span>' + esc(mark(c.kana)) + "</span></div>" +
         '<div class="free-vert yomi"' + lang + "><div>" + String(c.yomi).split("/").map(ruby).join("<br>") + "</div></div>" + ribbon + "</div>";
     }
     return '<div class="kcard" role="img" aria-label="' + esc(alt) + '"><img src="img/free-tori.webp" alt="">' +
-      '<div class="free-kana-wrap tori"><span>' + esc(c.kana) + "</span></div>" +
+      '<div class="free-kana-wrap tori"><span>' + esc(mark(c.kana)) + "</span></div>" +
       '<div class="free-vert tori"' + lang + ">" + ruby(c.text) + "</div>" +
       '<div class="free-country"' + lang + ">" + ruby(c.country) + "</div>" + ribbon + "</div>";
   }
@@ -213,7 +252,10 @@
   }
   function speakCard(c, part, btn) {
     var src = part === "text" ? c.text : c.yomi;
-    return TTS.speak(speechText(src), { btn: btn, lang: c.type === "free" ? c.lang : "ja-JP" });
+    /* 英語：読み句のあとに札の記号を読む（英語版の札の遊び方どおり） */
+    var say = speechText(src);
+    if (EN && part !== "text" && c.kana) say += " … " + code(c.kana) + ".";
+    return TTS.speak(say, { btn: btn, lang: c.type === "free" ? c.lang : EN ? "en-US" : "ja-JP" });
   }
 
   /* ---------------- モーダル ---------------- */
@@ -251,17 +293,17 @@
   function showDetail(c) {
     var html = '<div class="detail">' +
       '<div class="detail-cards">' +
-      "<figure>" + face(c, "yomi") + "<figcaption>読み札（絵）</figcaption></figure>" +
-      "<figure>" + face(c, "yomiBack") + "<figcaption>読み札（読み句）</figcaption></figure>" +
-      "<figure>" + face(c, "tori") + "<figcaption>取り札</figcaption></figure>" +
+      "<figure>" + face(c, "yomi") + T("<figcaption>読み札（絵）</figcaption></figure>") +
+      "<figure>" + face(c, "yomiBack") + T("<figcaption>読み札（読み句）</figcaption></figure>") +
+      "<figure>" + face(c, "tori") + T("<figcaption>取り札</figcaption></figure>") +
       "</div><div>" +
       '<h2 id="modalTitle">' + kanaTag(c) + ruby(c.title) +
       (c.country ? '<span class="title-country">' + ruby(c.country) + "</span>" : "") + "</h2>" +
-      (c.type === "special" ? '<p class="notice">特別札：取り合いをせず、みんなで話し合う札です。</p>' : "") +
-      (c.type === "free" ? '<p class="notice">自由札：書いた人の言葉のまま表示します。</p>' : "") +
-      '<div class="text-block"><div class="label"><span>読み札</span>' + speakBtn("読み札を読み上げる", 'data-speak="yomi"') + "</div>" +
+      (c.type === "special" ? T('<p class="notice">特別札：取り合いをせず、みんなで話し合う札です。</p>') : "") +
+      (c.type === "free" ? T('<p class="notice">自由札：書いた人の言葉のまま表示します。</p>') : "") +
+      T('<div class="text-block"><div class="label"><span>読み札</span>') + speakBtn(T("読み札を読み上げる"), 'data-speak="yomi"') + "</div>" +
       '<div class="yomi-text">' + lines(c.yomi) + "</div></div>" +
-      '<div class="text-block tori" style="margin-top:12px"><div class="label"><span>取り札（説明）</span>' + speakBtn("説明文を読み上げる", 'data-speak="text"') + "</div>" +
+      T('<div class="text-block tori" style="margin-top:12px"><div class="label"><span>取り札（説明）</span>') + speakBtn(T("説明文を読み上げる"), 'data-speak="text"') + "</div>" +
       '<p class="long-text">' + ruby(c.text) + "</p></div>" +
       "</div></div>";
     openModal(html, { letter: true });
@@ -275,8 +317,8 @@
     return new Promise(function (resolve) {
       var answered = false;
       openModal('<div style="padding:8px 4px"><p id="modalTitle" style="font-size:1.1rem;font-weight:700;margin:8px 0 18px">' + esc(msg) + '</p>' +
-        '<div class="btn-row"><button type="button" class="btn btn-primary" id="askOk">' + esc(okLabel || "はい") + '</button>' +
-        '<button type="button" class="btn" id="askNo">いいえ</button></div></div>', { onClose: function () { if (!answered) resolve(false); } });
+        '<div class="btn-row"><button type="button" class="btn btn-primary" id="askOk">' + esc(okLabel || T("はい")) + '</button>' +
+        T('<button type="button" class="btn" id="askNo">いいえ</button></div></div>'), { onClose: function () { if (!answered) resolve(false); } });
       $("#askOk").onclick = function () { answered = true; closeModal(); resolve(true); };
       $("#askNo").onclick = function () { closeModal(); };
       setTimeout(function () { $("#askNo") && $("#askNo").focus(); }, 40);
@@ -301,7 +343,7 @@
         card = document.createElement("section"); card.className = "hl-card"; card.appendChild(n); cards.appendChild(card); return;
       }
       if (card) {
-        if (tag === "TABLE" && !/キーボード/.test(card.textContent)) {
+        if (tag === "TABLE" && !/キーボード|Keyboard/.test(card.textContent)) {
           /* キーボード以外の表（選択肢の説明など）：同じ大きさのラベル＋その下に説明 */
           var ol2 = document.createElement("ul"); ol2.className = "hl-opts";
           Array.prototype.slice.call(n.querySelectorAll("tr")).forEach(function (tr) {
@@ -335,63 +377,63 @@
     return out.outerHTML;
   }
   var HELP = {
-    basic: { name: "基本", html:
-      "<h3>カルタの札</h3><ul>" +
-      "<li><b style='color:var(--red)'>読み札（赤）</b>：表に絵、裏に短い読み句があります。</li>" +
-      "<li><b style='color:var(--blue)'>取り札（青）</b>：その文化の説明と国名が書いてあります。</li>" +
-      "<li>同じひらがなの読み札と取り札が1組です。全部で46組（通常札44組＋特別札2組）と、自分で作れる自由札5組があります。</li></ul>" +
-      "<h3>遊び方</h3><ol>" +
-      "<li>取り札を表向きに並べます。</li>" +
-      "<li>読み手が読み札を読み上げます。</li>" +
-      "<li>読まれた札に合う取り札を、だれよりも早く取ります。</li>" +
-      "<li>取った札の数がいちばん多い人の勝ちです。</li></ol>" +
-      "<h3>特別札（を・ん）</h3><p>取り合いをせず、それまでに出てきた札をもとに、みんなで話し合う札です。</p>" +
-      "<h3><span class=\"ic inline\">" + ICON.speaker + "</span>ボタン</h3><p>押すと札を読み上げます。音が出ないときは、端末のマナーモードや音量を確かめてください。</p>" },
-    present: { name: "授業モード", html:
-      "<p>教室のプロジェクターや大きな画面で使うモードです。先生が操作し、みんなは紙のカルタや口頭で答えます。</p><ol>" +
-      "<li>読み札の絵と読み句が表示されます。<span class=\"ic inline\">" + ICON.speaker + "</span>で読み上げます。</li>" +
-      "<li>みんなに「どの取り札かな？」と聞きます。</li>" +
-      "<li>「取り札を見る」で正解の取り札と説明が出ます。</li>" +
-      "<li>「次の札へ」で進みます。</li></ol>" +
-      "<h3>特別札が出たら</h3><p>話し合いの画面になります。これまでに出た札の一覧を見ながら話し合えます。タイマーも使えます。</p>" +
-      "<h3>キーボード操作</h3><table><tr><th>→ / スペース</th><td>次の札へ</td></tr><tr><th>←</th><td>前の札へ</td></tr><tr><th>Enter</th><td>取り札を見る</td></tr><tr><th>S</th><td>読み上げ</td></tr></table>" },
-    cpu: { name: "ロボット対戦", html:
-      "<p>ロボットと、どちらが早く正しい取り札を取れるかを競います。ロボット対戦では通常札だけを使います（特別札・自由札は使いません）。</p><ol>" +
-      "<li>ロボットが読み札を読み上げます。</li>" +
-      "<li>合うと思う取り札をタップ（クリック）します。</li>" +
-      "<li>ロボットより早く正しい札を取れたら1点です。</li>" +
-      "<li>全部の札が終わったとき、点数が多いほうの勝ちです。</li></ol>" +
-      "<h3>お手つき（まちがえたとき）</h3><p>まちがえた札を取っても、点数は増えも減りもしません。ただし、その札（いま読まれている札）はもう取れません。</p>" +
-      "<p>ロボットもお手つきをすることがあります。</p>" +
-      "<h3>ヒント</h3><p>関係のない札の半分が暗くなります。ヒントを使って取ると0.5点です。</p>" +
-      "<h3>だれも取れないとき</h3><p>読み終わってから15秒たつと、正解が表示されて次の札に進みます。</p>" },
-    online: { name: "みんなで対戦", html:
-      "<p>2〜6人で、オンラインで取り合いをします。</p><ol>" +
-      "<li>「ルームを作る」を押すと、自分のルームができます（あなたがホストです）。</li>" +
-      "<li>招待リンクをコピーして、友だちに送ります。リンクを開いて名前を入れると、同じルームに入れます。</li>" +
-      "<li>ホストがルールを決めて「対戦スタート」を押します。</li>" +
-      "<li>読まれた札に合う取り札を、だれよりも早く押すと1点です。</li>" +
-      "<li>全部の札が終わったとき、点数がいちばん多い人の勝ちです。</li></ol>" +
-      "<h3>お手つき（まちがえたとき）</h3><p>点数は変わりませんが、その札（いま読まれている札）はもう取れません。全員がお手つきすると、正解が表示されて次の札に進みます。</p>" +
-      "<h3>特別札（を・ん）</h3><p>ほかの札がすべて終わったあと、最後に出てきます。取り合いをせず、話し合いの画面になります。話し合いが終わったら、ホストが次に進めます。</p>" +
-      "<h3>自由札</h3><p>それぞれが「自由札をつくる」で作った札が、ルームに自動で集まります。同じひらがなの札が重なったときは、先にルームに入った人の札を使います。</p>" +
-      "<h3>読み上げ</h3><table><tr><th>全員の端末</th><td>それぞれの場所から参加するとき</td></tr><tr><th>ホストの端末だけ</th><td>同じ教室でいっしょに遊ぶとき（音が重ならない）</td></tr><tr><th>読み上げない</th><td>文字だけで遊ぶとき</td></tr></table>" +
-      "<p>接続が切れても、自動でつなぎ直します。同じ端末で同じリンクを開くと、続きから参加できます。</p>" },
-    free: { name: "自由札", html:
-      "<p>自分の国や地域の「当たり前」を、オリジナルの札にできます（最大5組）。</p><ol>" +
-      "<li>「自由札をつくる」で空いている札を選びます。</li>" +
-      "<li>ひらがなを1つ選びます。ほかの自由札と同じひらがなは使えません（もとの46組と同じひらがなは使えます）。</li>" +
-      "<li>読み句・説明・国名を書き、絵や写真を入れます。</li>" +
-      "<li>保存すると、札一覧と授業モードで使えます。</li></ol>" +
-      "<p>漢字に読みを付けたいときは「<b>漢字《かんじ》</b>」のように書きます。</p>" +
-      "<p>自由札はこの端末のブラウザに保存されます。別の端末で使うときは「ファイルに書き出す」→「ファイルから読み込む」を使ってください。</p>" }
+    basic: { name: T("基本"), html:
+      T("<h3>カルタの札</h3><ul>") +
+      T("<li><b style='color:var(--red)'>読み札（赤）</b>：表に絵、裏に短い読み句があります。</li>") +
+      T("<li><b style='color:var(--blue)'>取り札（青）</b>：その文化の説明と国名が書いてあります。</li>") +
+      T("<li>同じひらがなの読み札と取り札が1組です。全部で46組（通常札44組＋特別札2組）と、自分で作れる自由札5組があります。</li></ul>") +
+      T("<h3>遊び方</h3><ol>") +
+      T("<li>取り札を表向きに並べます。</li>") +
+      T("<li>読み手が読み札を読み上げます。</li>") +
+      T("<li>読まれた札に合う取り札を、だれよりも早く取ります。</li>") +
+      T("<li>取った札の数がいちばん多い人の勝ちです。</li></ol>") +
+      T("<h3>特別札（を・ん）</h3><p>取り合いをせず、それまでに出てきた札をもとに、みんなで話し合う札です。</p>") +
+      "<h3><span class=\"ic inline\">" + ICON.speaker + T("</span>ボタン</h3><p>押すと札を読み上げます。音が出ないときは、端末のマナーモードや音量を確かめてください。</p>") },
+    present: { name: T("授業モード"), html:
+      T("<p>教室のプロジェクターや大きな画面で使うモードです。先生が操作し、みんなは紙のカルタや口頭で答えます。</p><ol>") +
+      T("<li>読み札の絵と読み句が表示されます。<span class=\"ic inline\">") + ICON.speaker + T("</span>で読み上げます。</li>") +
+      T("<li>みんなに「どの取り札かな？」と聞きます。</li>") +
+      T("<li>「取り札を見る」で正解の取り札と説明が出ます。</li>") +
+      T("<li>「次の札へ」で進みます。</li></ol>") +
+      T("<h3>特別札が出たら</h3><p>話し合いの画面になります。これまでに出た札の一覧を見ながら話し合えます。タイマーも使えます。</p>") +
+      T("<h3>キーボード操作</h3><table><tr><th>→ / スペース</th><td>次の札へ</td></tr><tr><th>←</th><td>前の札へ</td></tr><tr><th>Enter</th><td>取り札を見る</td></tr><tr><th>S</th><td>読み上げ</td></tr></table>") },
+    cpu: { name: T("ロボット対戦"), html:
+      T("<p>ロボットと、どちらが早く正しい取り札を取れるかを競います。ロボット対戦では通常札だけを使います（特別札・自由札は使いません）。</p><ol>") +
+      T("<li>ロボットが読み札を読み上げます。</li>") +
+      T("<li>合うと思う取り札をタップ（クリック）します。</li>") +
+      T("<li>ロボットより早く正しい札を取れたら1点です。</li>") +
+      T("<li>全部の札が終わったとき、点数が多いほうの勝ちです。</li></ol>") +
+      T("<h3>お手つき（まちがえたとき）</h3><p>まちがえた札を取っても、点数は増えも減りもしません。ただし、その札（いま読まれている札）はもう取れません。</p>") +
+      T("<p>ロボットもお手つきをすることがあります。</p>") +
+      T("<h3>ヒント</h3><p>関係のない札の半分が暗くなります。ヒントを使って取ると0.5点です。</p>") +
+      T("<h3>だれも取れないとき</h3><p>読み終わってから15秒たつと、正解が表示されて次の札に進みます。</p>") },
+    online: { name: T("みんなで対戦"), html:
+      T("<p>2〜6人で、オンラインで取り合いをします。</p><ol>") +
+      T("<li>「ルームを作る」を押すと、自分のルームができます（あなたがホストです）。</li>") +
+      T("<li>招待リンクをコピーして、友だちに送ります。リンクを開いて名前を入れると、同じルームに入れます。</li>") +
+      T("<li>ホストがルールを決めて「対戦スタート」を押します。</li>") +
+      T("<li>読まれた札に合う取り札を、だれよりも早く押すと1点です。</li>") +
+      T("<li>全部の札が終わったとき、点数がいちばん多い人の勝ちです。</li></ol>") +
+      T("<h3>お手つき（まちがえたとき）</h3><p>点数は変わりませんが、その札（いま読まれている札）はもう取れません。全員がお手つきすると、正解が表示されて次の札に進みます。</p>") +
+      T("<h3>特別札（を・ん）</h3><p>ほかの札がすべて終わったあと、最後に出てきます。取り合いをせず、話し合いの画面になります。話し合いが終わったら、ホストが次に進めます。</p>") +
+      T("<h3>自由札</h3><p>それぞれが「自由札をつくる」で作った札が、ルームに自動で集まります。同じひらがなの札が重なったときは、先にルームに入った人の札を使います。</p>") +
+      T("<h3>読み上げ</h3><table><tr><th>全員の端末</th><td>それぞれの場所から参加するとき</td></tr><tr><th>ホストの端末だけ</th><td>同じ教室でいっしょに遊ぶとき（音が重ならない）</td></tr><tr><th>読み上げない</th><td>文字だけで遊ぶとき</td></tr></table>") +
+      T("<p>接続が切れても、自動でつなぎ直します。同じ端末で同じリンクを開くと、続きから参加できます。</p>") },
+    free: { name: T("自由札"), html:
+      T("<p>自分の国や地域の「当たり前」を、オリジナルの札にできます（最大5組）。</p><ol>") +
+      T("<li>「自由札をつくる」で空いている札を選びます。</li>") +
+      T("<li>ひらがなを1つ選びます。ほかの自由札と同じひらがなは使えません（もとの46組と同じひらがなは使えます）。</li>") +
+      T("<li>読み句・説明・国名を書き、絵や写真を入れます。</li>") +
+      T("<li>保存すると、札一覧と授業モードで使えます。</li></ol>") +
+      T("<p>漢字に読みを付けたいときは「<b>漢字《かんじ》</b>」のように書きます。</p>") +
+      T("<p>自由札はこの端末のブラウザに保存されます。別の端末で使うときは「ファイルに書き出す」→「ファイルから読み込む」を使ってください。</p>") }
   };
   function openHelp(tab) {
     tab = HELP[tab] ? tab : "basic";
     var tabs = Object.keys(HELP).map(function (k) {
       return '<button type="button" class="chip" data-tab="' + k + '" aria-pressed="' + (k === tab) + '">' + HELP[k].name + "</button>";
     }).join("");
-    openModal('<div class="help"><h2 id="modalTitle">遊び方</h2><div class="help-tabs">' + tabs + '</div><div id="helpBody">' + helpHTML(tab) + "</div></div>", { letter: true });
+    openModal(T('<div class="help"><h2 id="modalTitle">遊び方</h2><div class="help-tabs">') + tabs + '</div><div id="helpBody">' + helpHTML(tab) + "</div></div>", { letter: true });
     $$("[data-tab]", modalBody).forEach(function (b) {
       b.addEventListener("click", function () {
         $$("[data-tab]", modalBody).forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
@@ -408,14 +450,14 @@
   var menuBtn = $("#menuBtn"), nav = $("#siteNav");
   function closeNav() {
     nav.classList.remove("open"); menuBtn.setAttribute("aria-expanded", "false");
-    menuBtn.setAttribute("aria-label", "メニューを開く");
+    menuBtn.setAttribute("aria-label", T("メニューを開く"));
     document.body.classList.remove("nav-open"); if (modal.hidden) document.body.style.overflow = "";
   }
   menuBtn.addEventListener("click", function () {
     var open = !nav.classList.contains("open");
     if (!open) return closeNav();
     nav.classList.add("open"); menuBtn.setAttribute("aria-expanded", "true");
-    menuBtn.setAttribute("aria-label", "メニューを閉じる");
+    menuBtn.setAttribute("aria-label", T("メニューを閉じる"));
     document.body.classList.add("nav-open");
   });
   nav.addEventListener("click", function (e) { if (e.target.closest("a")) closeNav(); });
@@ -446,6 +488,31 @@
   }
   window.addEventListener("hashchange", route);
 
+  /* ---------- 言語の切り替え ----------
+     選ぶと、その言語をこの端末に記憶して、ページを読み直す（すべての文が確実に切りかわるように） */
+  $$(".lang-switch [data-lang]").forEach(function (b) {
+    b.setAttribute("aria-pressed", String(b.getAttribute("data-lang") === LANG));
+    b.onclick = function () {
+      var l = b.getAttribute("data-lang");
+      if (l === LANG) return;
+      try { localStorage.setItem("karuta-lang", l); } catch (e) {}
+      location.reload();
+    };
+  });
+  /* ページの固定の部分（メニュー・下の帯など）を英語に */
+  if (EN) {
+    var NAV_EN = { "#/about": "About", "#/cards": "All Cards", "#/free": "Make a Free Card", "#/howto": "How to Play",
+      "#/present": "Classroom Mode", "#/cpu": "vs. Robot", "#/online": "Play Together" };
+    $$(".site-nav a").forEach(function (a) { var t = NAV_EN[a.getAttribute("href")]; if (t) a.innerHTML = '<ruby>' + t + '<rt aria-hidden="true">&nbsp;</rt></ruby>'; });
+    $("#siteNav").setAttribute("aria-label", "Main menu");
+    $(".logo").setAttribute("aria-label", "Atarimae — Everyday Culture Karuta — Home");
+    $(".skip").textContent = "Skip to content";
+    var ft = $(".site-footer p"); if (ft) ft.textContent = "Everyday Culture Karuta — a karuta game for discovering cultures";
+    $(".modal-close").setAttribute("aria-label", "Close");
+    var md = document.querySelector('meta[name="description"]');
+    if (md) md.setAttribute("content", "Everyday Culture Karuta: a fun way to explore cultures around the world. Read-aloud cards, Classroom Mode, vs. Robot, Play Together online, and your own Free Cards.");
+  }
+
   /* =========================================================
      ホーム
      ========================================================= */
@@ -453,41 +520,41 @@
      ホーム：3Dギャラリー（読み札の絵が両側の壁に並ぶ回廊）
      ========================================================= */
   var MODES = [
-    { href: "#/present", color: "#3d3935", title: "授業《じゅぎょう》モード", tag: "自由札《じゆうふだ》使用可《しようか》・授業向《じゅぎょうむ》け",
-      text: "読《よ》み札《ふだ》を見《み》て、どこの国《くに》の文化《ぶんか》なのか、どのような背景《はいけい》があるのかをみんなで考《かんが》えよう。取《と》り札《ふだ》をめくって答《こた》え合《あ》わせ！" },
-    { href: "#/cpu", color: "#3d3935", title: "ロボット対戦《たいせん》", tag: "1人《ひとり》プレイ",
-      text: "コンピューターと札《ふだ》を取《と》り合《あ》い、より多《おお》くの札《ふだ》を獲得《かくとく》しよう！" },
-    { href: "#/online", color: "#3d3935", title: "みんなで対戦《たいせん》", tag: "2〜6人《にん》プレイ・自由札《じゆうふだ》使用可《しようか》",
-      text: "招待《しょうたい》リンクを共有《きょうゆう》して、みんなでカルタ対戦《たいせん》を楽《たの》しもう！自分《じぶん》たちで作《つく》った札《ふだ》でも遊《あそ》べるよ。" }
+    { href: "#/present", color: "#3d3935", title: T("授業《じゅぎょう》モード"), tag: T("自由札《じゆうふだ》使用可《しようか》・授業向《じゅぎょうむ》け"),
+      text: T("読《よ》み札《ふだ》を見《み》て、どこの国《くに》の文化《ぶんか》なのか、どのような背景《はいけい》があるのかをみんなで考《かんが》えよう。取《と》り札《ふだ》をめくって答《こた》え合《あ》わせ！") },
+    { href: "#/cpu", color: "#3d3935", title: T("ロボット対戦《たいせん》"), tag: T("1人《ひとり》プレイ"),
+      text: T("コンピューターと札《ふだ》を取《と》り合《あ》い、より多《おお》くの札《ふだ》を獲得《かくとく》しよう！") },
+    { href: "#/online", color: "#3d3935", title: T("みんなで対戦《たいせん》"), tag: T("2〜6人《にん》プレイ・自由札《じゆうふだ》使用可《しようか》"),
+      text: T("招待《しょうたい》リンクを共有《きょうゆう》して、みんなでカルタ対戦《たいせん》を楽《たの》しもう！自分《じぶん》たちで作《つく》った札《ふだ》でも遊《あそ》べるよ。") }
   ];
 
   function viewHome() {
-    document.title = "WORLD KARUTA｜当たり前カルタ";
+    document.title = T("WORLD KARUTA｜当たり前カルタ");
     document.body.classList.add("is-home");
     var cards = BASE.concat(freeCards());       /* 46組 ＋ 自分の自由札 */
     var slots = cards.length + 1;               /* 最後は「あなたの札を飾ろう」の空の額縁 */
     main.innerHTML =
-      '<section class="gal" id="gal" aria-label="カルタのギャラリー">' +
+      T('<section class="gal" id="gal" aria-label="カルタのギャラリー">') +
       '<div class="gal-bg" aria-hidden="true"><i class="arch a1"></i><i class="arch a2"></i><i class="arch a3"></i></div>' +
       '<div class="gal-scene" id="scene"><canvas class="gal-room" id="room" aria-hidden="true"></canvas><div class="gal-world" id="world">' +
 
       cards.map(function (c, i) {
-        return '<button type="button" class="gal-frame" data-i="' + i + '" aria-label="' + esc(cardName(c)) + '：くわしく見る">' +
+        return '<button type="button" class="gal-frame" data-i="' + i + '" aria-label="' + esc(cardName(c)) + T('：くわしく見る">') +
           '<span class="gal-pic">' + face(c, "yomi") + "</span>" +
-          '<span class="gal-cap"><b>' + kanaTag(c) + ruby(c.title) + "</b><small>" + ruby(c.country || (c.type === "special" ? "特別札《とくべつふだ》" : "")) + "</small></span></button>";
+          '<span class="gal-cap"><b>' + kanaTag(c) + ruby(c.title) + "</b><small>" + ruby(c.country || (c.type === "special" ? T("特別札《とくべつふだ》") : "")) + "</small></span></button>";
       }).join("") +
-      '<a class="gal-frame gal-empty" data-i="' + cards.length + '" href="#/free" aria-label="自由札をつくる">' +
-      '<span class="gal-pic"><span class="gal-plus" aria-hidden="true">＋</span><span class="gal-empty-t">' + ruby("あなたの「当《あ》たり前《まえ》」を飾《かざ》ろう") + "</span>" +
-      '<span class="gal-empty-b">' + ruby("自由札《じゆうふだ》をつくる") + " →</span></span></a>" +
+      '<a class="gal-frame gal-empty" data-i="' + cards.length + T('" href="#/free" aria-label="自由札をつくる">') +
+      '<span class="gal-pic"><span class="gal-plus" aria-hidden="true">＋</span><span class="gal-empty-t">' + ruby(T("あなたの「当《あ》たり前《まえ》」を飾《かざ》ろう")) + "</span>" +
+      '<span class="gal-empty-b">' + ruby(T("自由札《じゆうふだ》をつくる")) + " →</span></span></a>" +
       "</div></div>" +
       '<div class="gal-ui">' +
-      '<div class="gal-nav"><button type="button" class="gal-arrow" id="galPrev" aria-label="前の札へ">←</button><button type="button" class="gal-arrow" id="galNext" aria-label="次の札へ">→</button></div>' +
+      T('<div class="gal-nav"><button type="button" class="gal-arrow" id="galPrev" aria-label="前の札へ">←</button><button type="button" class="gal-arrow" id="galNext" aria-label="次の札へ">→</button></div>') +
       '<div class="gal-meta"><span class="gal-count" id="galCount">01 / ' + String(slots).padStart(2, "0") + "</span>" +
       "</div>" +
       '<div class="gal-title">' +
       '<h1 class="gal-h1">WORLD<br>KARUTA</h1>' +
-      '<a class="gal-howto" href="#/howto">' + ruby("遊《あそ》び方《かた》") + ' <span aria-hidden="true">→</span></a></div>' +
-      '<div class="gal-modes" role="group" aria-label="遊ぶモード">' + MODES.map(function (m, i) {
+      '<a class="gal-howto" href="#/howto">' + ruby(T("遊《あそ》び方《かた》")) + ' <span aria-hidden="true">→</span></a></div>' +
+      T('<div class="gal-modes" role="group" aria-label="遊ぶモード">') + MODES.map(function (m, i) {
         return '<div class="gal-mode" style="--mc:' + m.color + ";--mt:" + (m.ink || "#f8f5ef") + '"><div class="gal-tip" id="tip' + i + '" role="tooltip"><p>' + ruby(m.text) + '</p><span class="mode-tag" style="--mc:' + m.color + '">' + ruby(m.tag) + "</span></div>" +
           '<a class="gal-pill" href="' + m.href + '" aria-describedby="tip' + i + '"><span>' + ruby(m.title) + "</span></a></div>";
       }).join("") + "</div>" +
@@ -531,6 +598,7 @@
         K: narrow ? 0.00014 : 0.00009 };
       world.style.setProperty("--fh", dims.FH + "px");
       /* 近くの額の説明の文字が、下の「WORLD KARUTA」に重ならないように、額の大きさをおさえる */
+      scene.style.perspective = "";              /* CSS に書いた透視の値を読むため、いったん戻す（読んだあと下で "none" にする） */
       var tt = $(".gal-title", gal);
       if (tt) {
         var cs0 = getComputedStyle(scene), P0 = parseFloat(cs0.perspective) || 900, oy0 = parseFloat(cs0.perspectiveOrigin.split(" ")[1]);
@@ -552,6 +620,9 @@
       var po = cs.perspectiveOrigin.split(" ");
       dims.ox = parseFloat(po[0]); dims.oy = parseFloat(po[1]);
       dims.wx = world.offsetLeft; dims.wy = world.offsetTop;
+      var qx = (dims.ox - dims.wx).toFixed(2), qy = (dims.oy - dims.wy).toFixed(2);
+      scene.style.perspective = "none";          /* 親の透視は切る（額ごとに入れているので二重にしない。クリックの位置もずれない） */
+      dims.pre = "translate(" + qx + "px," + qy + "px) perspective(" + dims.P + "px) translate(" + (-qx) + "px," + (-qy) + "px) ";
     }
     /* 回廊の形：奥へ行くほど右へゆるく曲がる。d = カメラからの奥行き */
     function bendAt(d) { d = Math.max(0, d); return dims.K * d * d; }
@@ -612,7 +683,10 @@
         var x = side * (dims.X - inset) + bendAt(d);
         el.style.visibility = "visible";
         el.style.opacity = fogAt(d).toFixed(3);
-        el.style.transform = "translate3d(" + x.toFixed(1) + "px," + (-dims.FH * 0.02).toFixed(1) + "px," + (-d).toFixed(1) + "px) rotateY(" + ang.toFixed(2) + "deg)";
+        /* 透視は親（.gal-scene）から受け継がず、額ごとの transform に入れる。
+           iPhone・iPad（Safari）は親の perspective を中の要素へうまく伝えられず、額が平らに浮いて見えるため。
+           translate(O−W) perspective(P) translate(W−O) … は、親に perspective を置いたときとまったく同じ計算 */
+        el.style.transform = dims.pre + "translate3d(" + x.toFixed(1) + "px," + (-dims.FH * 0.02).toFixed(1) + "px," + (-d).toFixed(1) + "px) rotateY(" + ang.toFixed(2) + "deg)";
         el.style.zIndex = String(10000 - Math.round(d));   /* 近い額ほど上（Safari の 3D の重なり順の補助） */
       });
       drawRoom();
@@ -714,15 +788,15 @@
     var c = cards[i];
     var html = '<div class="gd">' +
       '<div class="gd-pics"><figure class="gd-main">' + face(c, "yomi") + "</figure>" +
-      '<div class="gd-small"><figure>' + face(c, "yomiBack") + "<figcaption>" + ruby("読《よ》み札《ふだ》（裏《うら》）") + "</figcaption></figure>" +
-      "<figure>" + face(c, "tori") + "<figcaption>" + ruby("取《と》り札《ふだ》") + "</figcaption></figure></div></div>" +
-      '<div class="gd-info"><p class="gd-no">' + String(i + 1).padStart(2, "0") + " / " + String(cards.length).padStart(2, "0") + (c.type === "free" ? ' <span class="badge" style="background:var(--gold)">' + ruby("自由札《じゆうふだ》") + "</span>" : "") + (c.type === "special" ? ' <span class="badge" style="background:var(--gold)">' + ruby("特別札《とくべつふだ》") + "</span>" : "") + "</p>" +
+      '<div class="gd-small"><figure>' + face(c, "yomiBack") + "<figcaption>" + ruby(T("読《よ》み札《ふだ》（裏《うら》）")) + "</figcaption></figure>" +
+      "<figure>" + face(c, "tori") + "<figcaption>" + ruby(T("取《と》り札《ふだ》")) + "</figcaption></figure></div></div>" +
+      '<div class="gd-info"><p class="gd-no">' + String(i + 1).padStart(2, "0") + " / " + String(cards.length).padStart(2, "0") + (c.type === "free" ? ' <span class="badge" style="background:var(--gold)">' + ruby(T("自由札《じゆうふだ》")) + "</span>" : "") + (c.type === "special" ? ' <span class="badge" style="background:var(--gold)">' + ruby(T("特別札《とくべつふだ》")) + "</span>" : "") + "</p>" +
       '<h2 id="modalTitle" class="gd-title">' + kanaTag(c) + ruby(c.title) +
       (c.country ? '<span class="title-country">' + ruby(c.country) + "</span>" : "") + "</h2>" +
-      '<div class="text-block"><div class="label"><span>' + ruby("読《よ》み札《ふだ》") + "</span>" + speakBtn("読み札を読み上げる", 'data-speak="yomi"') + '</div><div class="yomi-text">' + lines(c.yomi) + "</div></div>" +
-      '<div class="text-block tori"><div class="label"><span>' + ruby("説明《せつめい》") + "</span>" + speakBtn("説明文を読み上げる", 'data-speak="text"') + '</div><p class="long-text">' + ruby(c.text) + "</p></div>" +
-      '<div class="gd-step"><button type="button" class="btn btn-sm" id="gdPrev"' + (i === 0 ? " disabled" : "") + ">← " + ruby("前《まえ》の札《ふだ》") + '</button><button type="button" class="btn btn-sm" id="gdNext"' + (i === cards.length - 1 ? " disabled" : "") + ">" + ruby("次《つぎ》の札《ふだ》") + " →</button></div>" +
-      '<div class="gd-links"><a class="btn btn-blue" href="#/cards">' + ic("cards") + ruby("札《ふだ》一覧《いちらん》へ") + '</a><button type="button" class="btn btn-primary" id="gdHome">' + ruby("ホームに戻《もど》る") + "</button></div>" +
+      '<div class="text-block"><div class="label"><span>' + ruby(T("読《よ》み札《ふだ》")) + "</span>" + speakBtn(T("読み札を読み上げる"), 'data-speak="yomi"') + '</div><div class="yomi-text">' + lines(c.yomi) + "</div></div>" +
+      '<div class="text-block tori"><div class="label"><span>' + ruby(T("説明《せつめい》")) + "</span>" + speakBtn(T("説明文を読み上げる"), 'data-speak="text"') + '</div><p class="long-text">' + ruby(c.text) + "</p></div>" +
+      '<div class="gd-step"><button type="button" class="btn btn-sm" id="gdPrev"' + (i === 0 ? " disabled" : "") + ">← " + ruby(T("前《まえ》の札《ふだ》")) + '</button><button type="button" class="btn btn-sm" id="gdNext"' + (i === cards.length - 1 ? " disabled" : "") + ">" + ruby(T("次《つぎ》の札《ふだ》")) + " →</button></div>" +
+      '<div class="gd-links"><a class="btn btn-blue" href="#/cards">' + ic("cards") + ruby(T("札《ふだ》一覧《いちらん》へ")) + '</a><button type="button" class="btn btn-primary" id="gdHome">' + ruby(T("ホームに戻《もど》る")) + "</button></div>" +
       "</div></div>";
     openModal(html, { letter: true });
     $(".modal-box", modal).classList.add("gd-box");
@@ -735,17 +809,17 @@
 
   /* ---------- 遊び方（動画＋説明） ---------- */
   function viewHowto() {
-    document.title = "遊び方｜当たり前カルタ";
+    document.title = T("遊び方｜当たり前カルタ");
     var vid = window.KARUTA_VIDEO_ID;
     var video = vid
-      ? '<iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(vid) + '?playsinline=1&rel=0" title="遊び方動画" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>'
-      : '<div class="video-placeholder"><div class="play" aria-hidden="true">▶</div><b>' + ruby("遊《あそ》び方《かた》動画《どうが》は準備中《じゅんびちゅう》です") + "</b></div>";
+      ? '<iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(vid) + T('?playsinline=1&rel=0" title="遊び方動画" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>')
+      : '<div class="video-placeholder"><div class="play" aria-hidden="true">▶</div><b>' + ruby(T("遊《あそ》び方《かた》動画《どうが》は準備中《じゅんびちゅう》です")) + "</b></div>";
     var tabs = Object.keys(HELP);
-    main.innerHTML = '<div class="howto-wrap"><h1 class="page-title">' + ruby("遊《あそ》び方《かた》") + "</h1>" +
+    main.innerHTML = '<div class="howto-wrap"><h1 class="page-title">' + ruby(T("遊《あそ》び方《かた》")) + "</h1>" +
       '<section class="section video-wrap" style="margin-top:12px"><div class="video-frame">' + video + "</div></section>" +
       '<section class="panel help letter"><div class="help-tabs" role="group">' + tabs.map(function (k, n) { return '<button type="button" class="chip" data-ht="' + k + '" aria-pressed="' + (n === 0) + '">' + HELP[k].name + "</button>"; }).join("") +
       '</div><div id="howBody">' + helpHTML(tabs[0]) + "</div></section>" +
-      '<div class="btn-row" style="margin-top:18px"><a class="btn btn-primary" href="#/">' + ruby("ホームに戻《もど》る") + "</a></div></div>";
+      '<div class="btn-row" style="margin-top:18px"><a class="btn btn-primary" href="#/">' + ruby(T("ホームに戻《もど》る")) + "</a></div></div>";
     $$("[data-ht]").forEach(function (b) {
       b.onclick = function () { $$("[data-ht]").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); $("#howBody").innerHTML = helpHTML(b.getAttribute("data-ht")); };
     });
@@ -753,18 +827,18 @@
 
   /* ---------- なぜ作ったか ---------- */
   function viewAbout() {
-    document.title = "このカルタについて｜当たり前カルタ";
+    document.title = T("このカルタについて｜当たり前カルタ");
     var P = [
-      "私《わたし》たちは普段《ふだん》、自分《じぶん》の国《くに》や地域《ちいき》の暮《く》らしを「当《あ》たり前《まえ》」だと思《おも》っています。",
-      "でも、世界《せかい》に目《め》を向《む》けると、食《た》べ方《かた》も、あいさつも、生活《せいかつ》のルールもさまざまです。そこには、それぞれの歴史《れきし》や環境《かんきょう》、文化的《ぶんかてき》な背景《はいけい》があります。",
-      "大切《たいせつ》なのは、違《ちが》いを知《し》るだけでなく、「なぜそうするのだろう」と考《かんが》えること。そして、違《ちが》うところだけでなく、共通《きょうつう》するところにも目《め》を向《む》けることです。",
-      "このカルタが、世界《せかい》の多様《たよう》な暮《く》らしを知《し》り、自分《じぶん》の「当《あ》たり前《まえ》」を見《み》つめ直《なお》すきっかけになればうれしいです。"
+      T("私《わたし》たちは普段《ふだん》、自分《じぶん》の国《くに》や地域《ちいき》の暮《く》らしを「当《あ》たり前《まえ》」だと思《おも》っています。"),
+      T("でも、世界《せかい》に目《め》を向《む》けると、食《た》べ方《かた》も、あいさつも、生活《せいかつ》のルールもさまざまです。そこには、それぞれの歴史《れきし》や環境《かんきょう》、文化的《ぶんかてき》な背景《はいけい》があります。"),
+      T("大切《たいせつ》なのは、違《ちが》いを知《し》るだけでなく、「なぜそうするのだろう」と考《かんが》えること。そして、違《ちが》うところだけでなく、共通《きょうつう》するところにも目《め》を向《む》けることです。"),
+      T("このカルタが、世界《せかい》の多様《たよう》な暮《く》らしを知《し》り、自分《じぶん》の「当《あ》たり前《まえ》」を見《み》つめ直《なお》すきっかけになればうれしいです。")
     ];
     main.innerHTML = '<article class="about">' +
       '<p class="lead-en">ABOUT</p>' +
-      '<h1 class="page-title">' + ruby("このカルタについて") + "</h1>" +
+      '<h1 class="page-title">' + ruby(T("このカルタについて")) + "</h1>" +
       P.map(function (t) { return "<p>" + ruby(t) + "</p>"; }).join("") +
-      '<div class="btn-row"><a class="btn btn-primary" href="#/">' + ruby("ホームに戻《もど》る") + "</a></div></article>";
+      '<div class="btn-row"><a class="btn btn-primary" href="#/">' + ruby(T("ホームに戻《もど》る")) + "</a></div></article>";
   }
 
 
@@ -772,24 +846,24 @@
      札一覧
      ========================================================= */
   function viewCards() {
-    document.title = "札一覧｜当たり前カルタ";
+    document.title = T("札一覧｜当たり前カルタ");
     var filter = "all";
-    main.innerHTML = pageHead("札《ふだ》一覧《いちらん》", "basic") +
-      '<p class="lead">' + ruby("札《ふだ》を押《お》すとくわしく見《み》られます。") + '<span class="ic inline">' + ICON.speaker + "</span>" + ruby("で読《よ》み札《ふだ》を読《よ》み上《あ》げます。") + "</p>" +
-      '<div class="filter-bar" role="group" aria-label="札の種類">' +
-      chip("all", "すべて") + chip("normal", "通常札《つうじょうふだ》") + chip("special", "特別札《とくべつふだ》") + chip("free", "自由札《じゆうふだ》") +
+    main.innerHTML = pageHead(T("札《ふだ》一覧《いちらん》"), "basic") +
+      '<p class="lead">' + ruby(T("札《ふだ》を押《お》すとくわしく見《み》られます。")) + '<span class="ic inline">' + ICON.speaker + "</span>" + ruby(T("で読《よ》み札《ふだ》を読《よ》み上《あ》げます。")) + "</p>" +
+      T('<div class="filter-bar" role="group" aria-label="札の種類">') +
+      chip("all", T("すべて")) + chip("normal", T("通常札《つうじょうふだ》")) + chip("special", T("特別札《とくべつふだ》")) + chip("free", T("自由札《じゆうふだ》")) +
       '</div><div class="card-grid" id="grid"></div>';
     function chip(k, t) { return '<button type="button" class="chip" data-f="' + k + '" aria-pressed="' + (k === filter) + '">' + ruby(t) + "</button>"; }
     function draw() {
       var list = allCards().filter(function (c) { return filter === "all" || c.type === filter; });
       var grid = $("#grid");
       if (!list.length) {
-        grid.innerHTML = '<p style="grid-column:1/-1">' + ruby("まだ自由札《じゆうふだ》がありません。") + ' <a href="#/free">' + ruby("自由札《じゆうふだ》をつくる") + "</a></p>";
+        grid.innerHTML = '<p style="grid-column:1/-1">' + ruby(T("まだ自由札《じゆうふだ》がありません。")) + ' <a href="#/free">' + ruby(T("自由札《じゆうふだ》をつくる")) + "</a></p>";
         return;
       }
       grid.innerHTML = list.map(function (c) {
-        return '<div class="grid-item"><button type="button" class="open" data-id="' + c.id + '" aria-label="' + esc(cardName(c)) + 'をくわしく見る">' + face(c, "yomi") + "</button>" +
-          '<div class="meta">' + speakBtn(cardName(c) + "を読み上げる", 'data-say="' + c.id + '"') + '<span class="name">' + kanaTag(c) + ruby(c.title) + "</span></div></div>";
+        return '<div class="grid-item"><button type="button" class="open" data-id="' + c.id + '" aria-label="' + esc(cardName(c)) + T('をくわしく見る">') + face(c, "yomi") + "</button>" +
+          '<div class="meta">' + speakBtn(cardName(c) + T("を読み上げる"), 'data-say="' + c.id + '"') + '<span class="name">' + kanaTag(c) + ruby(c.title) + "</span></div></div>";
       }).join("");
     }
     draw();
@@ -809,7 +883,7 @@
      授業モード
      ========================================================= */
   function viewPresent() {
-    document.title = "授業モード｜当たり前カルタ";
+    document.title = T("授業モード｜当たり前カルタ");
     var saved = store("karuta-present") || {};
     var opt = {
       special: saved.special !== false, freeSlots: saved.freeSlots || [], order: saved.order || "shuffle",
@@ -821,31 +895,31 @@
     function setup() {
       var frees = freeCards(), nFree = frees.length;
       main.innerHTML = '<div class="setup">' +
-        pageHead("授業《じゅぎょう》モード", "present") +
-        '<p class="lead">' + ruby("プロジェクターや大《おお》きな画面《がめん》で、読《よ》み札《ふだ》と取《と》り札《ふだ》を順番《じゅんばん》に見《み》せます。") + "</p>" +
+        pageHead(T("授業《じゅぎょう》モード"), "present") +
+        '<p class="lead">' + ruby(T("プロジェクターや大《おお》きな画面《がめん》で、読《よ》み札《ふだ》と取《と》り札《ふだ》を順番《じゅんばん》に見《み》せます。")) + "</p>" +
         '<form class="panel form" id="pf">' +
-        "<fieldset><legend>" + ruby("使《つか》う札《ふだ》") + "</legend>" +
-        '<label class="check"><input type="checkbox" checked disabled> ' + ruby("通常札《つうじょうふだ》 44枚《まい》") + "</label>" +
-        '<label class="check"><input type="checkbox" name="special"' + (opt.special ? " checked" : "") + "> " + ruby("特別札《とくべつふだ》（を・ん）2枚《まい》") + "</label>" +
+        "<fieldset><legend>" + ruby(T("使《つか》う札《ふだ》")) + "</legend>" +
+        '<label class="check"><input type="checkbox" checked disabled> ' + ruby(T("通常札《つうじょうふだ》 44枚《まい》")) + "</label>" +
+        '<label class="check"><input type="checkbox" name="special"' + (opt.special ? " checked" : "") + "> " + ruby(T("特別札《とくべつふだ》（を・ん）2枚《まい》")) + "</label>" +
         "</fieldset>" +
-        "<fieldset><legend>" + ruby("使《つか》う自由札《じゆうふだ》を選《えら》ぶ") + (nFree ? ' <span class="free-count" id="freeCount"></span>' : "") + "</legend>" +
-        (nFree ? '<div class="btn-row" style="margin-bottom:8px"><button type="button" class="btn btn-sm" id="freeAll">' + ruby("全部《ぜんぶ》選《えら》ぶ") + '</button><button type="button" class="btn btn-sm btn-ghost" id="freeNone">' + ruby("全部《ぜんぶ》外《はず》す") + "</button></div>" +
+        "<fieldset><legend>" + ruby(T("使《つか》う自由札《じゆうふだ》を選《えら》ぶ")) + (nFree ? ' <span class="free-count" id="freeCount"></span>' : "") + "</legend>" +
+        (nFree ? '<div class="btn-row" style="margin-bottom:8px"><button type="button" class="btn btn-sm" id="freeAll">' + ruby(T("全部《ぜんぶ》選《えら》ぶ")) + '</button><button type="button" class="btn btn-sm btn-ghost" id="freeNone">' + ruby(T("全部《ぜんぶ》外《はず》す")) + "</button></div>" +
           '<div class="free-pick">' + frees.map(function (c) {
             var on = opt.freeSlots.indexOf(c.slot) !== -1;
             return '<label class="pick"><input type="checkbox" name="fs" value="' + c.slot + '"' + (on ? " checked" : "") + ">" +
               '<span class="pick-cards">' + face(c, "yomi") + face(c, "yomiBack") + face(c, "tori") + '</span><span class="pick-tick">' + ICON.check + "</span>" +
               '<span class="pick-cap">' + kanaTag(c) + esc(plain(c.title) || plain(c.country)) + "</span></label>";
           }).join("") + "</div>"
-          : '<p class="hint">' + ruby("まだ自由札《じゆうふだ》がありません。") + ' <a href="#/free">' + ruby("自由札《じゆうふだ》をつくる") + "</a></p>") +
+          : '<p class="hint">' + ruby(T("まだ自由札《じゆうふだ》がありません。")) + ' <a href="#/free">' + ruby(T("自由札《じゆうふだ》をつくる")) + "</a></p>") +
         "</fieldset>" +
-        "<fieldset><legend>" + ruby("順番《じゅんばん》") + '</legend><div class="opt-row">' +
-        radio("order", "shuffle", "シャッフル", opt.order) + radio("order", "kana", "あいうえお順《じゅん》", opt.order) + "</div></fieldset>" +
-        '<fieldset id="placeSet"><legend>' + ruby("特別札《とくべつふだ》を出《だ》すところ（シャッフルのとき）") + '</legend><div class="opt-row">' +
-        radio("place", "middle", "途中《とちゅう》（5枚目《まいめ》より後《あと》）", opt.place) + radio("place", "end", "最後《さいご》", opt.place) + "</div></fieldset>" +
-        "<fieldset><legend>" + ruby("話《はな》し合《あ》いタイマー") + '</legend><div class="opt-row">' +
-        radio("timer", "0", "なし", String(opt.timer)) + radio("timer", "60", "1分《ぷん》", String(opt.timer)) + radio("timer", "180", "3分《ぷん》", String(opt.timer)) + radio("timer", "300", "5分《ふん》", String(opt.timer)) + "</div></fieldset>" +
-        '<label class="check"><input type="checkbox" name="auto"' + (opt.auto ? " checked" : "") + "> " + ruby("札《ふだ》を出《だ》したら自動《じどう》で読《よ》み上《あ》げる") + "</label>" +
-        '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby("はじめる") + "</button></div>" +
+        "<fieldset><legend>" + ruby(T("順番《じゅんばん》")) + '</legend><div class="opt-row">' +
+        radio("order", "shuffle", T("シャッフル"), opt.order) + radio("order", "kana", T("あいうえお順《じゅん》"), opt.order) + "</div></fieldset>" +
+        '<fieldset id="placeSet"><legend>' + ruby(T("特別札《とくべつふだ》を出《だ》すところ（シャッフルのとき）")) + '</legend><div class="opt-row">' +
+        radio("place", "middle", T("途中《とちゅう》（5枚目《まいめ》より後《あと》）"), opt.place) + radio("place", "end", T("最後《さいご》"), opt.place) + "</div></fieldset>" +
+        "<fieldset><legend>" + ruby(T("話《はな》し合《あ》いタイマー")) + '</legend><div class="opt-row">' +
+        radio("timer", "0", T("なし"), String(opt.timer)) + radio("timer", "60", T("1分《ぷん》"), String(opt.timer)) + radio("timer", "180", T("3分《ぷん》"), String(opt.timer)) + radio("timer", "300", T("5分《ふん》"), String(opt.timer)) + "</div></fieldset>" +
+        '<label class="check"><input type="checkbox" name="auto"' + (opt.auto ? " checked" : "") + "> " + ruby(T("札《ふだ》を出《だ》したら自動《じどう》で読《よ》み上《あ》げる")) + "</label>" +
+        '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby(T("はじめる")) + "</button></div>" +
         "</form></div>";
       root = document.createElement("div");
       root.className = "present-root game";
@@ -854,7 +928,7 @@
       function countFree() {
         $$(".pick", f).forEach(function (p) { p.classList.toggle("on", p.querySelector("input").checked); });
         var n = $$('input[name="fs"]:checked', f).length, el = $("#freeCount");
-        if (el) el.textContent = n + " / " + frees.length + "枚";
+        if (el) el.textContent = n + " / " + frees.length + T("枚");
       }
       if ($("#freeAll")) {
         $("#freeAll").onclick = function () { $$('input[name="fs"]', f).forEach(function (x) { x.checked = true; }); countFree(); };
@@ -901,34 +975,34 @@
       if (idx >= deck.length) return finish();
       var c = deck[idx];
       var bar = '<div class="game-bar"><span class="progress">' + (idx + 1) + " / " + deck.length + '</span><span class="grow"></span>' +
-        '<button type="button" class="btn btn-sm" data-help="present" aria-label="遊び方">？<span class="lbl"> ' + ruby("遊《あそ》び方《かた》") + "</span></button>" +
-        '<button type="button" class="icon-btn" id="fsBtn" aria-label="全画面表示">' + ICON.full + "</button>" +
-        '<button type="button" class="btn btn-sm btn-ghost" id="quit">' + ruby("終《お》わる") + "</button></div>";
-      var nav = '<div class="stage-nav"><button type="button" class="btn" id="prev"' + (idx === 0 ? " disabled" : "") + ">← " + ruby("前《まえ》へ") + "</button>" +
-        '<button type="button" class="btn btn-primary btn-lg" id="next">' + (idx === deck.length - 1 ? ruby("おしまい") : ruby("次《つぎ》の札《ふだ》へ")) + " →</button></div>";
+        T('<button type="button" class="btn btn-sm" data-help="present" aria-label="遊び方">？<span class="lbl"> ') + ruby(T("遊《あそ》び方《かた》")) + "</span></button>" +
+        T('<button type="button" class="icon-btn" id="fsBtn" aria-label="全画面表示">') + ICON.full + "</button>" +
+        '<button type="button" class="btn btn-sm btn-ghost" id="quit">' + ruby(T("終《お》わる")) + "</button></div>";
+      var nav = '<div class="stage-nav"><button type="button" class="btn" id="prev"' + (idx === 0 ? " disabled" : "") + ">← " + ruby(T("前《まえ》へ")) + "</button>" +
+        '<button type="button" class="btn btn-primary btn-lg" id="next">' + (idx === deck.length - 1 ? ruby(T("おしまい")) : ruby(T("次《つぎ》の札《ふだ》へ"))) + " →</button></div>";
       var body;
       if (c.type === "special") {
         var seen = deck.slice(0, idx).filter(function (x) { return x.type !== "special"; });
         body = '<div class="discuss">' +
           '<div class="stage-col"><div class="stage-card">' + face(c, "yomi") + "</div></div>" +
           '<div class="stage-col" style="align-items:stretch">' +
-          '<div class="discuss-q"><p style="font-size:.95rem;color:var(--ink-soft);margin-bottom:4px">' + ruby("特別札《とくべつふだ》・話《はな》し合《あ》い") + "</p>" +
+          '<div class="discuss-q"><p style="font-size:.95rem;color:var(--ink-soft);margin-bottom:4px">' + ruby(T("特別札《とくべつふだ》・話《はな》し合《あ》い")) + "</p>" +
           "<h2>" + kanaTag(c) + ruby(c.title) + "</h2><p>" + ruby(c.text) + "</p>" +
           '<div class="btn-row" style="margin-top:12px">' + speakBtnLabeled() + "</div></div>" +
           (opt.timer ? '<div class="panel timer"><span class="timer-display" id="td">' + fmt(opt.timer) + "</span>" +
-            '<button type="button" class="btn btn-blue" id="tStart">' + ruby("スタート") + '</button><button type="button" class="btn btn-ghost" id="tReset">' + ruby("リセット") + "</button></div>" : "") +
-          '<div class="panel"><h3 style="font-size:1rem">' + ruby("これまでに出《で》た札《ふだ》") + "（" + seen.length + "）</h3>" +
+            '<button type="button" class="btn btn-blue" id="tStart">' + ruby(T("スタート")) + '</button><button type="button" class="btn btn-ghost" id="tReset">' + ruby(T("リセット")) + "</button></div>" : "") +
+          '<div class="panel"><h3 style="font-size:1rem">' + ruby(T("これまでに出《で》た札《ふだ》")) + paren(seen.length) + "</h3>" +
           (seen.length ? '<div class="seen-list">' + seen.map(function (s) {
             return '<button type="button" class="seen-item" data-id="' + s.id + '">' + face(s, "tori") + "<span>" + kanaTag(s) + ruby(s.country || "") + "</span></button>";
-          }).join("") + "</div>" : "<p>" + ruby("まだありません。") + "</p>") + "</div>" +
+          }).join("") + "</div>" : "<p>" + ruby(T("まだありません。")) + "</p>") + "</div>" +
           "</div></div>";
       } else {
         body = '<div class="stage">' +
           '<div class="stage-col"><div class="stage-card">' + face(c, "yomi") + "</div>" +
-          '<div class="stage-yomi">' + (c.type === "free" ? '<span class="badge" style="background:var(--gold)">自由札</span><br>' : "") + '<span' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</span></div>" +
-          '<div class="stage-actions">' + speakBtnLabeled() + '<button type="button" class="btn btn-blue btn-lg" id="reveal">' + ruby("取《と》り札《ふだ》を見《み》る") + "</button></div></div>" +
+          '<div class="stage-yomi">' + (c.type === "free" ? T('<span class="badge" style="background:var(--gold)">自由札</span><br>') : "") + '<span' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</span></div>" +
+          '<div class="stage-actions">' + speakBtnLabeled() + '<button type="button" class="btn btn-blue btn-lg" id="reveal">' + ruby(T("取《と》り札《ふだ》を見《み》る")) + "</button></div></div>" +
           '<div class="stage-col"><div class="stage-card flip" id="flip"><div class="flip-inner"><div class="flip-face">' + face(c, "back") + '</div><div class="flip-face back">' + face(c, "tori") + "</div></div></div>" +
-          '<div class="text-block tori stage-tori-text" id="toriText" hidden><div class="label"><span>' + ruby(c.country || "") + "</span>" + speakBtn("説明文を読み上げる", 'id="sayText"') + '</div><p class="long-text">' + ruby(c.text) + "</p></div></div>" +
+          '<div class="text-block tori stage-tori-text" id="toriText" hidden><div class="label"><span>' + ruby(c.country || "") + "</span>" + speakBtn(T("説明文を読み上げる"), 'id="sayText"') + '</div><p class="long-text">' + ruby(c.text) + "</p></div></div>" +
           "</div>";
       }
       root.innerHTML = bar + body + nav;
@@ -936,7 +1010,7 @@
       if (opt.auto) speakCard(c, c.type === "special" ? "text" : "yomi", $("#say"));
     }
     function speakBtnLabeled() {
-      return '<button type="button" class="btn btn-lg" id="say" style="border-color:var(--red-dark);color:var(--red-dark)">' + ICON.speaker.replace("<svg", '<svg width="24" height="24"') + " " + ruby("読《よ》み上《あ》げ") + "</button>";
+      return '<button type="button" class="btn btn-lg" id="say" style="border-color:var(--red-dark);color:var(--red-dark)">' + ICON.speaker.replace("<svg", '<svg width="24" height="24"') + " " + ruby(T("読《よ》み上《あ》げ")) + "</button>";
     }
     function reveal() {
       var fl = $("#flip"); if (!fl || revealed) return;
@@ -957,21 +1031,21 @@
         timerLeft = opt.timer;
         var td = $("#td");
         $("#tStart").onclick = function () {
-          if (timerId) { stopTimer(); this.innerHTML = ruby("再開《さいかい》"); return; }
-          this.innerHTML = ruby("一時停止《いちじていし》");
+          if (timerId) { stopTimer(); this.innerHTML = ruby(T("再開《さいかい》")); return; }
+          this.innerHTML = ruby(T("一時停止《いちじていし》"));
           var btn = this;
           timerId = setInterval(function () {
             timerLeft--; td.textContent = fmt(timerLeft); td.classList.toggle("over", timerLeft <= 0);
-            if (timerLeft === 0) toast("時間です！");
-            if (timerLeft < -599) { stopTimer(); btn.innerHTML = ruby("スタート"); }
+            if (timerLeft === 0) toast(T("時間です！"));
+            if (timerLeft < -599) { stopTimer(); btn.innerHTML = ruby(T("スタート")); }
           }, 1000);
         };
-        $("#tReset").onclick = function () { stopTimer(); timerLeft = opt.timer; td.textContent = fmt(timerLeft); td.classList.remove("over"); $("#tStart").innerHTML = ruby("スタート"); };
+        $("#tReset").onclick = function () { stopTimer(); timerLeft = opt.timer; td.textContent = fmt(timerLeft); td.classList.remove("over"); $("#tStart").innerHTML = ruby(T("スタート")); };
       }
     }
     function finish() {
-      root.innerHTML = '<div class="result panel"><p class="big">' + ruby("おしまい") + "</p><p>" + ruby("全部《ぜんぶ》で") + deck.length + ruby("枚《まい》の札《ふだ》を見《み》ました。") + "</p>" +
-        '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary" id="again">' + ruby("もう一度《いちど》") + '</button><button type="button" class="btn" id="back">' + ruby("設定《せってい》にもどる") + '</button><a class="btn btn-ghost" href="#/">' + ruby("ホーム") + "</a></div></div>";
+      root.innerHTML = '<div class="result panel"><p class="big">' + ruby(T("おしまい")) + "</p><p>" + ruby(T("全部《ぜんぶ》で")) + deck.length + ruby(T("枚《まい》の札《ふだ》を見《み》ました。")) + "</p>" +
+        '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary" id="again">' + ruby(T("もう一度《いちど》")) + '</button><button type="button" class="btn" id="back">' + ruby(T("設定《せってい》にもどる")) + '</button><a class="btn btn-ghost" href="#/">' + ruby(T("ホーム")) + "</a></div></div>";
       $("#again").onclick = function () { build(); idx = 0; show(); };
       $("#back").onclick = setupAgain;
     }
@@ -981,8 +1055,8 @@
       if (d.fullscreenElement || d.webkitFullscreenElement) return exitFs();
       var el = root;
       var req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) { try { var p = req.call(el); if (p && p.catch) p.catch(function () { toast("全画面にできませんでした"); }); } catch (e) { toast("全画面にできませんでした"); } }
-      else toast("この端末では全画面表示が使えません");
+      if (req) { try { var p = req.call(el); if (p && p.catch) p.catch(function () { toast(T("全画面にできませんでした")); }); } catch (e) { toast(T("全画面にできませんでした")); } }
+      else toast(T("この端末では全画面表示が使えません"));
     }
     function exitFs() {
       var d = document;
@@ -1009,13 +1083,13 @@
      ロボット対戦
      ========================================================= */
   var LEVELS = {
-    easy: { name: "かんたん", min: 5000, max: 8000, err: 0.15 },
-    normal: { name: "ふつう", min: 3000, max: 5000, err: 0.08 },
-    hard: { name: "むずかしい", min: 1500, max: 3000, err: 0.03 }
+    easy: { name: T("かんたん"), min: 5000, max: 8000, err: 0.15 },
+    normal: { name: T("ふつう"), min: 3000, max: 5000, err: 0.08 },
+    hard: { name: T("むずかしい"), min: 1500, max: 3000, err: 0.03 }
   };
   var TIMEOUT = 15000;
   function viewCpu() {
-    document.title = "ロボット対戦｜当たり前カルタ";
+    document.title = T("ロボット対戦｜当たり前カルタ");
     var saved = store("karuta-cpu") || {};
     var opt = { count: saved.count || 10, level: saved.level || "normal", auto: saved.auto !== false };
     var S = null;            /* ゲームの状態 */
@@ -1027,18 +1101,18 @@
     function setup() {
       clearTimers(); TTS.stop();
       main.innerHTML = '<div class="setup">' +
-        pageHead("ロボット対戦《たいせん》", "cpu") +
-        '<p class="lead">' + ruby("ロボットが読《よ》み上《あ》げる札《ふだ》に合《あ》う取《と》り札《ふだ》を、ロボットより早《はや》く取《と》ろう！ 通常札《つうじょうふだ》だけを使《つか》います。") + "</p>" +
+        pageHead(T("ロボット対戦《たいせん》"), "cpu") +
+        '<p class="lead">' + ruby(T("ロボットが読《よ》み上《あ》げる札《ふだ》に合《あ》う取《と》り札《ふだ》を、ロボットより早《はや》く取《と》ろう！ 通常札《つうじょうふだ》だけを使《つか》います。")) + "</p>" +
         '<form class="panel form" id="cf">' +
-        "<fieldset><legend>" + ruby("札《ふだ》の数《かず》") + '</legend><div class="opt-row opt-even opt-even4">' +
-        r("count", "10", "10枚《まい》", "") + r("count", "20", "20枚《まい》", "") + r("count", "30", "30枚《まい》", "") + r("count", "44", "全部《ぜんぶ》", "44枚《まい》") + "</div></fieldset>" +
-        "<fieldset><legend>" + ruby("ロボットの強《つよ》さ") + '</legend><div class="opt-row">' +
-        r("level", "easy", "かんたん", "") + r("level", "normal", "ふつう", "") + r("level", "hard", "むずかしい", "") + "</div></fieldset>" +
+        "<fieldset><legend>" + ruby(T("札《ふだ》の数《かず》")) + '</legend><div class="opt-row opt-even opt-even4">' +
+        r("count", "10", T("10枚《まい》"), "") + r("count", "20", T("20枚《まい》"), "") + r("count", "30", T("30枚《まい》"), "") + r("count", "44", T("全部《ぜんぶ》"), T("44枚《まい》")) + "</div></fieldset>" +
+        "<fieldset><legend>" + ruby(T("ロボットの強《つよ》さ")) + '</legend><div class="opt-row">' +
+        r("level", "easy", T("かんたん"), "") + r("level", "normal", T("ふつう"), "") + r("level", "hard", T("むずかしい"), "") + "</div></fieldset>" +
 
-        '<label class="check"><input type="checkbox" name="auto"' + (opt.auto && TTS.supported ? " checked" : "") + (TTS.supported ? "" : " disabled") + "> " + ruby("札《ふだ》を自動《じどう》で読《よ》み上《あ》げる") +
-        '<small class="hint" style="display:block;margin:0">' + ruby("オフにすると、読《よ》み句《く》の文字《もじ》だけが出《で》ます（") + '<span class="ic inline">' + ICON.speaker + "</span>" + ruby("で読《よ》み上《あ》げもできます）") + "</small></label>" +
-        (TTS.supported ? "" : '<p class="notice">' + ruby("このブラウザは読《よ》み上《あ》げに対応《たいおう》していません。読《よ》み句《く》の文字《もじ》を見《み》て遊《あそ》んでください。") + "</p>") +
-        '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby("対戦《たいせん》スタート") + "</button></div>" +
+        '<label class="check"><input type="checkbox" name="auto"' + (opt.auto && TTS.supported ? " checked" : "") + (TTS.supported ? "" : " disabled") + "> " + ruby(T("札《ふだ》を自動《じどう》で読《よ》み上《あ》げる")) +
+        '<small class="hint" style="display:block;margin:0">' + ruby(T("オフにすると、読《よ》み句《く》の文字《もじ》だけが出《で》ます（")) + '<span class="ic inline">' + ICON.speaker + "</span>" + ruby(T("で読《よ》み上《あ》げもできます）")) + "</small></label>" +
+        (TTS.supported ? "" : '<p class="notice">' + ruby(T("このブラウザは読《よ》み上《あ》げに対応《たいおう》していません。読《よ》み句《く》の文字《もじ》を見《み》て遊《あそ》んでください。")) + "</p>") +
+        '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby(T("対戦《たいせん》スタート")) + "</button></div>" +
         "</form></div>";
       var f = $("#cf");
       f.addEventListener("submit", function (e) {
@@ -1058,23 +1132,23 @@
       var picked = shuffle(normal).slice(0, Math.min(opt.count, normal.length));
       S = { order: shuffle(picked), field: shuffle(picked), i: -1, you: 0, cpu: 0, took: {}, miss: [], hints: 0, botMiss: 0, round: null };
       main.innerHTML = '<div class="game cpu-game">' +
-        '<div class="game-tools"><button type="button" class="btn btn-sm" data-help="cpu" aria-label="遊び方">？<span class="lbl"> ' + ruby("遊《あそ》び方《かた》") + '</span></button><button type="button" class="btn btn-sm btn-ghost" id="quit">' + ruby("やめる") + "</button></div>" +
+        T('<div class="game-tools"><button type="button" class="btn btn-sm" data-help="cpu" aria-label="遊び方">？<span class="lbl"> ') + ruby(T("遊《あそ》び方《かた》")) + '</span></button><button type="button" class="btn btn-sm btn-ghost" id="quit">' + ruby(T("やめる")) + "</button></div>" +
         '<div class="cpu-head">' +
-        '<div class="vs" id="vs" role="group" aria-label="得点">' +
-        '<div class="side you" id="sideYou"><span class="avatar" aria-hidden="true">' + ICON.person + '</span><span class="who">' + ruby("あなた") + '</span><b class="pts" id="sYou" aria-live="polite">0</b><span class="lead-tag">' + ruby("リード") + "</span></div>" +
+        T('<div class="vs" id="vs" role="group" aria-label="得点">') +
+        '<div class="side you" id="sideYou"><span class="avatar" aria-hidden="true">' + ICON.person + '</span><span class="who">' + ruby(T("あなた")) + '</span><b class="pts" id="sYou" aria-live="polite">0</b><span class="lead-tag">' + ruby(T("リード")) + "</span></div>" +
         '<div class="mid"><span class="vs-badge">VS</span><span class="prog" id="prog"></span></div>' +
-        '<div class="side bot" id="sideBot"><b class="pts" id="sCpu" aria-live="polite">0</b><span class="who">ロボット</span><span class="avatar" aria-hidden="true">' + ICON.robot + '</span><span class="lead-tag">' + ruby("リード") + "</span></div>" +
+        T('<div class="side bot" id="sideBot"><b class="pts" id="sCpu" aria-live="polite">0</b><span class="who">ロボット</span><span class="avatar" aria-hidden="true">') + ICON.robot + '</span><span class="lead-tag">' + ruby(T("リード")) + "</span></div>" +
         "</div>" +
         '<div class="reader"><div class="mini"><div class="kcard"><img src="img/front/02.webp" alt=""></div></div><div class="reader-text" id="rText" aria-live="polite"></div>' +
-        speakBtn("もう一度読み上げる", 'id="again"') + "</div>" +
+        speakBtn(T("もう一度読み上げる"), 'id="again"') + "</div>" +
         '<div class="timebar" aria-hidden="true"><i id="tb"></i></div>' +
         '<div class="btn-row" style="justify-content:space-between"><div class="status-line" id="status" role="status"></div>' +
-        '<button type="button" class="btn btn-sm" id="hint">' + ic("bulb") + ruby("ヒント") + "</button></div>" +
+        '<button type="button" class="btn btn-sm" id="hint">' + ic("bulb") + ruby(T("ヒント")) + "</button></div>" +
         "</div>" +
         '<div class="field" id="field">' + S.field.map(function (c) {
-          return '<button type="button" class="fcard" data-id="' + c.id + '" aria-label="' + esc(c.kana + "の取り札 " + plain(c.country)) + '">' + face(c, "tori") + '<span class="mark"></span></button>';
+          return '<button type="button" class="fcard" data-id="' + c.id + '" aria-label="' + esc(mark(c.kana) + T("の取り札 ") + plain(c.country)) + '">' + face(c, "tori") + '<span class="mark"></span></button>';
         }).join("") + "</div></div>";
-      $("#quit").onclick = function () { ask("対戦をやめますか？", "やめる").then(function (y) { if (y && alive) setup(); }); };
+      $("#quit").onclick = function () { ask(T("対戦をやめますか？"), T("やめる")).then(function (y) { if (y && alive) setup(); }); };
       $("#again").onclick = function () { if (S.round) speakCard(S.round.card, "yomi", $("#again")); };
       $("#hint").onclick = useHint;
       $("#field").addEventListener("mouseover", function (e) {
@@ -1132,14 +1206,14 @@
       tbAnim(0);
       var round = S.round;
       if (opt.auto) {
-        status(ruby("読《よ》み上《あ》げ中《ちゅう》…"));
+        status(ruby(T("読《よ》み上《あ》げ中《ちゅう》…")));
         speakCard(c, "yomi", $("#again")).then(function () {
           if (!alive || round !== S.round || round.over || round.readDone) return;
           afterRead(round);
         });
       } else {
         /* 読み上げなし：文字を読む時間の分だけ、ロボットが待つ */
-        status(ruby("読《よ》み句《く》を読《よ》んで、取《と》ろう！"));
+        status(ruby(T("読《よ》み句《く》を読《よ》んで、取《と》ろう！")));
         later(function () { if (round === S.round && !round.over) afterRead(round); }, 1200 + plain(c.yomi).length * 110);
       }
     }
@@ -1147,7 +1221,7 @@
     function afterRead(round) {
       round.readDone = true;
       if (round.over) return;
-      status(ruby("さあ、取《と》ろう！"));
+      status(ruby(T("さあ、取《と》ろう！")));
       tbAnim(TIMEOUT);
       var L = LEVELS[opt.level];
       later(function () { cpuAct(round); }, rand(L.min, L.max));
@@ -1159,10 +1233,10 @@
       var left = $$(".fcard:not(.gone)", $("#field")).filter(function (b) { return b.getAttribute("data-id") !== round.card.id; });
       if (left.length && Math.random() < L.err) {
         var w = left[Math.floor(Math.random() * left.length)];
-        flashWrong(w, "ロボット");
+        flashWrong(w, T("ロボット"));
         S.botMiss++;
         round.cpuLocked = true;
-        status(ruby("ロボットがお手《て》つき！"), "good");
+        status(ruby(T("ロボットがお手《て》つき！")), "good");
         if (round.youLocked) timeUp(round, true);
         return;
       }
@@ -1171,13 +1245,13 @@
     function playerTake(b) {
       var round = S && S.round;
       if (!round || round.over || b.classList.contains("gone")) return;
-      if (round.youLocked) { toast("お手つきしたので、この札はもう取れません"); return; }
+      if (round.youLocked) { toast(T("お手つきしたので、この札はもう取れません")); return; }
       if (b.getAttribute("data-id") === round.card.id) { win(round, "you"); return; }
       S.miss.push({ id: round.card.id, wrong: b.getAttribute("data-id") });
-      flashWrong(b, ruby("お手《て》つき"));
+      flashWrong(b, ruby(T("お手《て》つき")));
       /* まちがえても点数は変わらない。ただし、この札はもう取れない */
       round.youLocked = true;
-      status(ruby("お手《て》つき！ この札《ふだ》はもう取《と》れません"), "bad");
+      status(ruby(T("お手《て》つき！ この札《ふだ》はもう取《と》れません")), "bad");
       if (round.youLocked && round.cpuLocked) timeUp(round, true);
     }
     function flashWrong(b, label) {
@@ -1195,9 +1269,9 @@
       S.took[round.card.id] = who;
       setScore(who === "you" ? "you" : "bot", scored);
       b.classList.add(who === "you" ? "took-you" : "took-cpu");
-      b.querySelector(".mark").innerHTML = "<span>" + (who === "you" ? "あなた +" + pts : "ロボット +1") + "</span>";
+      b.querySelector(".mark").innerHTML = "<span>" + (who === "you" ? T("あなた +") + pts : T("ロボット +1")) + "</span>";
       $("#rText").classList.remove("hidden-text");
-      status(who === "you" ? ruby("取《と》れた！ ") + esc(cardName(round.card)) : ruby("ロボットが取《と》りました：") + esc(cardName(round.card)), who === "you" ? "good" : "bad");
+      status(who === "you" ? ruby(T("取《と》れた！ ")) + esc(cardName(round.card)) : ruby(T("ロボットが取《と》りました：")) + esc(cardName(round.card)), who === "you" ? "good" : "bad");
       $("#hint").disabled = true;
       later(next, 2600);
     }
@@ -1206,9 +1280,9 @@
       round.over = true; clearTimers(); tbAnim(0);
       S.took[round.card.id] = "none";
       var b = btnOf(round.card.id);
-      b.classList.add("correct"); b.querySelector(".mark").innerHTML = "<span>" + ruby("正解《せいかい》") + "</span>";
+      b.classList.add("correct"); b.querySelector(".mark").innerHTML = "<span>" + ruby(T("正解《せいかい》")) + "</span>";
       $("#rText").classList.remove("hidden-text");
-      status((both ? "" : ruby("時間切《じかんぎ》れ！ ")) + ruby("正解《せいかい》は ") + esc(cardName(round.card)), "");
+      status((both ? "" : ruby(T("時間切《じかんぎ》れ！ "))) + ruby(T("正解《せいかい》は ")) + esc(cardName(round.card)), "");
       $("#hint").disabled = true;
       later(next, 3000);
     }
@@ -1217,15 +1291,15 @@
       round.hint = true; S.hints++; $("#hint").disabled = true;
       var wrong = shuffle($$(".fcard:not(.gone)", $("#field")).filter(function (b) { return b.getAttribute("data-id") !== round.card.id; }));
       wrong.slice(0, Math.floor(wrong.length / 2)).forEach(function (b) { b.classList.add("dim"); });
-      toast("ヒントを使いました（取ると0.5点）");
+      toast(T("ヒントを使いました（取ると0.5点）"));
     }
 
     function result() {
       TTS.stop(); clearTimers();
       var y = S.you, c = S.cpu;
       var res = y > c ? "win" : y < c ? "lose" : "draw";
-      var title = { win: "あなたの勝《か》ち！", lose: "ロボットの勝《か》ち…", draw: "引《ひ》き分《わ》け" }[res];
-      var sub = { win: "おめでとう！ ロボットに勝《か》ちました。", lose: "おしい！ ふりかえりで札《ふだ》をおぼえて、もう一度《いちど》挑戦《ちょうせん》しよう。", draw: "いい勝負《しょうぶ》！ 次《つぎ》は勝《か》ちをめざそう。" }[res];
+      var title = { win: T("あなたの勝《か》ち！"), lose: T("ロボットの勝《か》ち…"), draw: T("引《ひ》き分《わ》け") }[res];
+      var sub = { win: T("おめでとう！ ロボットに勝《か》ちました。"), lose: T("おしい！ ふりかえりで札《ふだ》をおぼえて、もう一度《いちど》挑戦《ちょうせん》しよう。"), draw: T("いい勝負《しょうぶ》！ 次《つぎ》は勝《か》ちをめざそう。") }[res];
       var tookYou = S.order.filter(function (x) { return S.took[x.id] === "you"; }).length;
       var tookBot = S.order.filter(function (x) { return S.took[x.id] === "cpu"; }).length;
       var crown = '<span class="crown" aria-hidden="true">' + ICON.crown + "</span>";
@@ -1238,20 +1312,20 @@
       function item(x) {
         var miss = missBy[x.id];
         return '<button type="button" class="seen-item' + (miss ? " missed" : "") + '" data-id="' + x.id + '"><div class="seen-face">' + face(x, "tori") +
-          (miss ? '<span class="miss-badge">' + ruby("お手《て》つき") + "</span>" : "") + "</div><span>" + kanaTag(x) + ruby(x.country) + "</span></button>";
+          (miss ? '<span class="miss-badge">' + ruby(T("お手《て》つき")) + "</span>" : "") + "</div><span>" + kanaTag(x) + ruby(x.country) + "</span></button>";
       }
       function group(who, label) {
         var list = S.order.filter(function (x) { return S.took[x.id] === who; });
         if (!list.length) return "";
-        return "<h3>" + ruby(label) + "（" + list.length + "）</h3><div class=\"seen-list\">" + list.map(item).join("") + "</div>";
+        return "<h3>" + ruby(label) + paren(list.length) + "</h3><div class=\"seen-list\">" + list.map(item).join("") + "</div>";
       }
       function missGroup() {
         var ids = Object.keys(missBy);
-        if (!ids.length) return '<p class="miss-none">' + ruby("お手《て》つきはありませんでした。") + "</p>";
-        return '<h3 class="miss-title">' + ruby("まちがえた札《ふだ》") + "（" + S.miss.length + ruby("回《かい》") + '）</h3><ul class="miss-list">' + ids.map(function (id) {
+        if (!ids.length) return '<p class="miss-none">' + ruby(T("お手《て》つきはありませんでした。")) + "</p>";
+        return '<h3 class="miss-title">' + ruby(T("まちがえた札《ふだ》")) + paren(S.miss.length + ruby(T("回《かい》"))) + '</h3><ul class="miss-list">' + ids.map(function (id) {
           var c = findCard(id);
-          return "<li><b>" + ruby("読《よ》まれた札《ふだ》") + "：</b>" + kanaTag(c) + ruby(c.country) + "（" + ruby(c.title) + "）<br><span class=\"miss-wrong\">× " +
-            missBy[id].map(function (w) { var d = findCard(w); return kanaTag(d) + ruby(d.country); }).join("、") + " " + ruby("を取《と》ってしまった") + "</span></li>";
+          return "<li><b>" + ruby(T("読《よ》まれた札《ふだ》")) + (EN ? ":</b> " : "：</b>") + kanaTag(c) + ruby(c.country) + paren(ruby(c.title)) + "<br><span class=\"miss-wrong\">× " +
+            missBy[id].map(function (w) { var d = findCard(w); return kanaTag(d) + ruby(d.country); }).join(EN ? ", " : "、") + " " + ruby(T("を取《と》ってしまった")) + "</span></li>";
         }).join("") + "</ul>";
       }
       main.innerHTML = '<div class="result ' + res + '">' +
@@ -1259,18 +1333,18 @@
         '<p class="result-mark" aria-hidden="true">' + { win: "WIN", lose: "LOSE", draw: "DRAW" }[res] + "</p>" +
         '<p class="big">' + ruby(title) + '</p><p class="result-sub">' + ruby(sub) + "</p>" +
         '<div class="vs vs-final">' +
-        '<div class="side you' + (res === "win" ? " winner" : res === "lose" ? " loser" : "") + '">' + (res === "win" ? crown : "") + '<span class="avatar" aria-hidden="true">' + ICON.person + '</span>' + '<span class="who">' + ruby("あなた") + '</span><b class="pts">' + fmtScore(y) + "</b></div>" +
+        '<div class="side you' + (res === "win" ? " winner" : res === "lose" ? " loser" : "") + '">' + (res === "win" ? crown : "") + '<span class="avatar" aria-hidden="true">' + ICON.person + '</span>' + '<span class="who">' + ruby(T("あなた")) + '</span><b class="pts">' + fmtScore(y) + "</b></div>" +
         '<div class="mid"><span class="vs-badge">VS</span></div>' +
-        '<div class="side bot' + (res === "lose" ? " winner" : res === "win" ? " loser" : "") + '">' + (res === "lose" ? crown : "") + '<b class="pts">' + fmtScore(c) + '</b><span class="who">ロボット</span>' + '<span class="avatar" aria-hidden="true">' + ICON.robot + '</span>' + "</div>" +
+        '<div class="side bot' + (res === "lose" ? " winner" : res === "win" ? " loser" : "") + '">' + (res === "lose" ? crown : "") + '<b class="pts">' + fmtScore(c) + T('</b><span class="who">ロボット</span>') + '<span class="avatar" aria-hidden="true">' + ICON.robot + '</span>' + "</div>" +
         "</div>" +
         '<ul class="result-stats">' +
-        "<li><span>" + ruby("取《と》った札《ふだ》") + "</span><b>" + tookYou + " : " + tookBot + "</b></li>" +
-        "<li><span>" + ruby("お手《て》つき") + "</span><b>" + S.miss.length + " : " + S.botMiss + "</b></li>" +
-        "<li><span>" + ruby("ヒント") + "</span><b>" + S.hints + ruby("回《かい》") + "</b></li></ul>" +
+        "<li><span>" + ruby(T("取《と》った札《ふだ》")) + "</span><b>" + tookYou + " : " + tookBot + "</b></li>" +
+        "<li><span>" + ruby(T("お手《て》つき")) + "</span><b>" + S.miss.length + " : " + S.botMiss + "</b></li>" +
+        "<li><span>" + ruby(T("ヒント")) + "</span><b>" + S.hints + ruby(T("回《かい》")) + "</b></li></ul>" +
         "</div>" +
-        '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary" id="again2">' + ruby("もう一度《いちど》") + '</button><button type="button" class="btn" id="setup2">' + ruby("設定《せってい》を変《か》える") + '</button><a class="btn btn-ghost" href="#/">' + ruby("ホーム") + "</a></div>" +
-        '<div class="review panel"><h2 class="section-title">' + ruby("ふりかえり") + "</h2><p class=\"lead\">" + ruby("札《ふだ》を押《お》すと、文化《ぶんか》の説明《せつめい》が読《よ》めます。") + "</p>" +
-        missGroup() + group("you", "あなたが取《と》った札《ふだ》") + group("cpu", "ロボットが取《と》った札《ふだ》") + group("none", "だれも取《と》れなかった札《ふだ》") +
+        '<div class="btn-row" style="justify-content:center"><button type="button" class="btn btn-primary" id="again2">' + ruby(T("もう一度《いちど》")) + '</button><button type="button" class="btn" id="setup2">' + ruby(T("設定《せってい》を変《か》える")) + '</button><a class="btn btn-ghost" href="#/">' + ruby(T("ホーム")) + "</a></div>" +
+        '<div class="review panel"><h2 class="section-title">' + ruby(T("ふりかえり")) + "</h2><p class=\"lead\">" + ruby(T("札《ふだ》を押《お》すと、文化《ぶんか》の説明《せつめい》が読《よ》めます。")) + "</p>" +
+        missGroup() + group("you", T("あなたが取《と》った札《ふだ》")) + group("cpu", T("ロボットが取《と》った札《ふだ》")) + group("none", T("だれも取《と》れなかった札《ふだ》")) +
         "</div></div>";
       $("#again2").onclick = start;
       $("#setup2").onclick = setup;
@@ -1287,26 +1361,26 @@
      ========================================================= */
   var GOJUON = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん".split("");
   var DAKUON = "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ".split("");
-  var LANGS = [["ja-JP", "日本語"], ["en-US", "English"], ["zh-CN", "中文"], ["ko-KR", "한국어"], ["", "その他（端末の設定）"]];
+  var LANGS = [["ja-JP", EN ? "Japanese (日本語)" : "日本語"], ["en-US", "English"], ["zh-CN", EN ? "Chinese (中文)" : "中文"], ["ko-KR", EN ? "Korean (한국어)" : "한국어"], ["", T("その他（端末の設定）")]];
 
   function viewFree() {
-    document.title = "自由札をつくる｜当たり前カルタ";
+    document.title = T("自由札をつくる｜当たり前カルタ");
     function list() {
       var raw = freeRaw();
       var by = {}; raw.forEach(function (f) { if (f) by[f.slot] = f; });
-      main.innerHTML = pageHead("自由札《じゆうふだ》をつくる", "free") +
-        '<p class="lead">' + ruby("自分《じぶん》の国《くに》や地域《ちいき》の「当《あ》たり前《まえ》」を札《ふだ》にしよう。最大《さいだい》5組《くみ》までつくれます。") + "</p>" +
+      main.innerHTML = pageHead(T("自由札《じゆうふだ》をつくる"), "free") +
+        '<p class="lead">' + ruby(T("自分《じぶん》の国《くに》や地域《ちいき》の「当《あ》たり前《まえ》」を札《ふだ》にしよう。最大《さいだい》5組《くみ》までつくれます。")) + "</p>" +
         '<div class="slots">' + [1, 2, 3, 4, 5].map(function (n) {
           var f = by[n];
-          if (!f) return '<button type="button" class="slot" data-slot="' + n + '"><div class="empty"><b>＋</b>' + ruby("自由札《じゆうふだ》") + " " + n + "</div><span class=\"cap\">" + ruby("空《あ》き") + "</span></button>";
+          if (!f) return '<button type="button" class="slot" data-slot="' + n + '"><div class="empty"><b>＋</b>' + ruby(T("自由札《じゆうふだ》")) + " " + n + "</div><span class=\"cap\">" + ruby(T("空《あ》き")) + "</span></button>";
           var c = freeCards().filter(function (x) { return x.slot === n; })[0];
-          return '<button type="button" class="slot" data-slot="' + n + '">' + face(c, "yomi") + '<span class="cap">' + kanaTag(c) + esc(plain(c.title) || "（タイトルなし）") + "</span></button>";
+          return '<button type="button" class="slot" data-slot="' + n + '">' + face(c, "yomi") + '<span class="cap">' + kanaTag(c) + esc(plain(c.title) || T("（タイトルなし）")) + "</span></button>";
         }).join("") + "</div>" +
-        '<div class="section panel"><h2 class="section-title">' + ruby("保存《ほぞん》と引《ひ》っ越《こ》し") + "</h2>" +
-        "<p>" + ruby("自由札《じゆうふだ》はこの端末《たんまつ》のブラウザに保存《ほぞん》されます。ほかの端末《たんまつ》や先生《せんせい》に渡《わた》すときは、ファイルに書《か》き出《だ》してください。") + "</p>" +
-        '<div class="btn-row"><button type="button" class="btn" id="exp"' + (raw.length ? "" : " disabled") + ">" + ic("download") + ruby("ファイルに書《か》き出《だ》す") + "</button>" +
-        '<label class="btn" for="imp" tabindex="0" id="impLabel">' + ic("upload") + ruby("ファイルから読《よ》み込《こ》む") + '</label><input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0">' +
-        '<button type="button" class="btn" id="impPaste">' + ruby("貼《は》り付《つ》けて読《よ》み込《こ》む") + "</button>" + "</div></div>";
+        '<div class="section panel"><h2 class="section-title">' + ruby(T("保存《ほぞん》と引《ひ》っ越《こ》し")) + "</h2>" +
+        "<p>" + ruby(T("自由札《じゆうふだ》はこの端末《たんまつ》のブラウザに保存《ほぞん》されます。ほかの端末《たんまつ》や先生《せんせい》に渡《わた》すときは、ファイルに書《か》き出《だ》してください。")) + "</p>" +
+        '<div class="btn-row"><button type="button" class="btn" id="exp"' + (raw.length ? "" : " disabled") + ">" + ic("download") + ruby(T("ファイルに書《か》き出《だ》す")) + "</button>" +
+        '<label class="btn" for="imp" tabindex="0" id="impLabel">' + ic("upload") + ruby(T("ファイルから読《よ》み込《こ》む")) + '</label><input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0">' +
+        '<button type="button" class="btn" id="impPaste">' + ruby(T("貼《は》り付《つ》けて読《よ》み込《こ》む")) + "</button>" + "</div></div>";
       $$(".slot").forEach(function (b) { b.onclick = function () { edit(+b.getAttribute("data-slot")); }; });
       $("#exp").onclick = exportFree;
       $("#imp").onchange = importFree;
@@ -1322,32 +1396,32 @@
       var yl = String(d.yomi || "").split("/");
       var kanaTab = DAKUON.indexOf(d.kana) !== -1 ? "daku" : "sei";
 
-      main.innerHTML = pageHead("自由札《じゆうふだ》 " + slot, "free") +
+      main.innerHTML = pageHead(T("自由札《じゆうふだ》 ") + slot, "free") +
         '<div class="editor"><form class="panel form" id="ef" novalidate>' +
-        "<div><span class=\"field-label\" id=\"kanaLbl\">" + ruby("① ひらがなを選《えら》ぶ") + " <small style=\"color:var(--red)\">" + ruby("必須《ひっす》") + "</small></span>" +
-        '<div class="kana-tabs"><button type="button" class="chip" data-kt="sei">' + ruby("清音《せいおん》") + '</button><button type="button" class="chip" data-kt="daku">' + ruby("濁音《だくおん》・半濁音《はんだくおん》") + "</button></div>" +
+        "<div><span class=\"field-label\" id=\"kanaLbl\">" + ruby(T("① ひらがなを選《えら》ぶ")) + " <small style=\"color:var(--red)\">" + ruby(T("必須《ひっす》")) + "</small></span>" +
+        '<div class="kana-tabs"><button type="button" class="chip" data-kt="sei">' + ruby(T("清音《せいおん》")) + '</button><button type="button" class="chip" data-kt="daku">' + ruby(T("濁音《だくおん》・半濁音《はんだくおん》")) + "</button></div>" +
         '<div class="kana-grid" id="kg" role="group" aria-labelledby="kanaLbl"></div>' +
-        '<p class="hint">' + ruby("線《せん》が引《ひ》いてある字《じ》は、ほかの自由札《じゆうふだ》が使《つか》っています。") + "</p></div>" +
-        '<div><label class="field-label" for="fLang">' + ruby("② 書《か》く言葉《ことば》（読《よ》み上《あ》げの声《こえ》）") + '</label><select class="select" id="fLang">' +
+        '<p class="hint">' + ruby(T("線《せん》が引《ひ》いてある字《じ》は、ほかの自由札《じゆうふだ》が使《つか》っています。")) + "</p></div>" +
+        '<div><label class="field-label" for="fLang">' + ruby(T("② 書《か》く言葉《ことば》（読《よ》み上《あ》げの声《こえ》）")) + '</label><select class="select" id="fLang">' +
         LANGS.map(function (l) { return '<option value="' + l[0] + '"' + (l[0] === (d.lang == null ? "ja-JP" : d.lang) ? " selected" : "") + ">" + l[1] + "</option>"; }).join("") + "</select></div>" +
-        '<div><label class="field-label" for="fCountry">' + ruby("③ 国《くに》・地域《ちいき》") + '</label><input class="input" id="fCountry" maxlength="60" value="' + esc(d.country) + '" placeholder="例：中国《ちゅうごく》"></div>' +
-        '<div><label class="field-label" for="fTitle">' + ruby("④ タイトル") + '</label><input class="input" id="fTitle" maxlength="80" value="' + esc(d.title) + '" placeholder="例：春節《しゅんせつ》の爆竹《ばくちく》"></div>' +
-        '<div><span class="field-label">' + ruby("⑤ 読《よ》み句《く》（3行《ぎょう》まで）") + ' <small style="color:var(--red)">' + ruby("必須《ひっす》") + "</small></span>" +
-        [0, 1, 2].map(function (i) { return '<input class="input" style="margin-bottom:6px" id="fY' + i + '" maxlength="48" value="' + esc(yl[i] || "") + '" aria-label="読み句 ' + (i + 1) + '行目">'; }).join("") +
-        '<p class="hint">' + ruby("1行目《ぎょうめ》は、選《えら》んだひらがなで始《はじ》めましょう。") + "</p></div>" +
-        '<div><label class="field-label" for="fText">' + ruby("⑥ 説明《せつめい》（取《と》り札《ふだ》）") + '</label><textarea class="textarea" id="fText" maxlength="400">' + esc(d.text) + "</textarea>" +
-        '<p class="hint">' + ruby("漢字《かんじ》に読《よ》みを付《つ》けるときは") + " <b>漢字《かんじ》</b> " + ruby("のように書《か》きます。例《れい》：") + "<b>春節《しゅんせつ》</b> → " + ruby("春節《しゅんせつ》") + "</p></div>" +
-        '<div><span class="field-label">' + ruby("⑦ 絵《え》・写真《しゃしん》") + '</span><div class="upload">' +
-        '<label class="btn" for="fImg" tabindex="0" id="imgLabel">' + ic("image") + ruby("画像《がぞう》を選《えら》ぶ") + '</label><input type="file" id="fImg" accept="image/*">' +
-        '<button type="button" class="btn btn-sm" id="imgCrop"' + (d.image ? "" : " hidden") + ">" + ic("scissors") + ruby("切《き》り取《と》りを直《なお》す") + "</button>" +
-        '<button type="button" class="btn btn-ghost btn-sm" id="imgDel"' + (d.image ? "" : " hidden") + ">" + ruby("画像《がぞう》を消《け》す") + "</button></div>" +
-        '<p class="hint">' + ruby("選《えら》んだあと、ドラッグで位置《いち》を動《うご》かし、拡大《かくだい》・回転《かいてん》して切《き》り取《と》れます。") + "</p></div>" +
-        '<div class="btn-row"><button type="submit" class="btn btn-primary btn-lg">' + ruby("保存《ほぞん》する") + "</button>" +
-        '<button type="button" class="btn" id="tryRead">' + ICON.speaker.replace("<svg", '<svg width="20" height="20"') + " " + ruby("試《ため》しに読《よ》む") + "</button>" +
-        '<button type="button" class="btn btn-ghost" id="cancel">' + ruby("もどる") + "</button>" +
-        (cur.kana ? '<button type="button" class="btn btn-ghost" id="del" style="color:var(--red-dark)">' + ruby("削除《さくじょ》") + "</button>" : "") +
+        '<div><label class="field-label" for="fCountry">' + ruby(T("③ 国《くに》・地域《ちいき》")) + '</label><input class="input" id="fCountry" maxlength="60" value="' + esc(d.country) + T('" placeholder="例：中国《ちゅうごく》"></div>') +
+        '<div><label class="field-label" for="fTitle">' + ruby(T("④ タイトル")) + '</label><input class="input" id="fTitle" maxlength="80" value="' + esc(d.title) + T('" placeholder="例：春節《しゅんせつ》の爆竹《ばくちく》"></div>') +
+        '<div><span class="field-label">' + ruby(T("⑤ 読《よ》み句《く》（3行《ぎょう》まで）")) + ' <small style="color:var(--red)">' + ruby(T("必須《ひっす》")) + "</small></span>" +
+        [0, 1, 2].map(function (i) { return '<input class="input" style="margin-bottom:6px" id="fY' + i + '" maxlength="48" value="' + esc(yl[i] || "") + T('" aria-label="読み句 ') + (i + 1) + T('行目">'); }).join("") +
+        '<p class="hint">' + ruby(T("1行目《ぎょうめ》は、選《えら》んだひらがなで始《はじ》めましょう。")) + "</p></div>" +
+        '<div><label class="field-label" for="fText">' + ruby(T("⑥ 説明《せつめい》（取《と》り札《ふだ》）")) + '</label><textarea class="textarea" id="fText" maxlength="400">' + esc(d.text) + "</textarea>" +
+        '<p class="hint">' + ruby(T("漢字《かんじ》に読《よ》みを付《つ》けるときは")) + T(" <b>漢字《かんじ》</b> ") + ruby(T("のように書《か》きます。例《れい》：")) + T("<b>春節《しゅんせつ》</b> → ") + ruby(T("春節《しゅんせつ》")) + "</p></div>" +
+        '<div><span class="field-label">' + ruby(T("⑦ 絵《え》・写真《しゃしん》")) + '</span><div class="upload">' +
+        '<label class="btn" for="fImg" tabindex="0" id="imgLabel">' + ic("image") + ruby(T("画像《がぞう》を選《えら》ぶ")) + '</label><input type="file" id="fImg" accept="image/*">' +
+        '<button type="button" class="btn btn-sm" id="imgCrop"' + (d.image ? "" : " hidden") + ">" + ic("scissors") + ruby(T("切《き》り取《と》りを直《なお》す")) + "</button>" +
+        '<button type="button" class="btn btn-ghost btn-sm" id="imgDel"' + (d.image ? "" : " hidden") + ">" + ruby(T("画像《がぞう》を消《け》す")) + "</button></div>" +
+        '<p class="hint">' + ruby(T("選《えら》んだあと、ドラッグで位置《いち》を動《うご》かし、拡大《かくだい》・回転《かいてん》して切《き》り取《と》れます。")) + "</p></div>" +
+        '<div class="btn-row"><button type="submit" class="btn btn-primary btn-lg">' + ruby(T("保存《ほぞん》する")) + "</button>" +
+        '<button type="button" class="btn" id="tryRead">' + ICON.speaker.replace("<svg", '<svg width="20" height="20"') + " " + ruby(T("試《ため》しに読《よ》む")) + "</button>" +
+        '<button type="button" class="btn btn-ghost" id="cancel">' + ruby(T("もどる")) + "</button>" +
+        (cur.kana ? '<button type="button" class="btn btn-ghost" id="del" style="color:var(--red-dark)">' + ruby(T("削除《さくじょ》")) + "</button>" : "") +
         "</div></form>" +
-        '<div class="editor-preview"><div class="panel"><h2 class="section-title" style="font-size:1.05rem">' + ruby("プレビュー") + '</h2><div class="preview-cards" id="pv"></div></div></div></div>';
+        '<div class="editor-preview"><div class="panel"><h2 class="section-title" style="font-size:1.05rem">' + ruby(T("プレビュー")) + '</h2><div class="preview-cards" id="pv"></div></div></div></div>';
 
       $$("input[placeholder]", main).forEach(function (i) { i.placeholder = plain(i.placeholder); });
 
@@ -1356,7 +1430,7 @@
         $$("[data-kt]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-kt") === kanaTab); });
         $("#kg").innerHTML = set.map(function (k) {
           var u = used[k];
-          return '<button type="button" class="kana-btn" data-k="' + k + '" aria-pressed="' + (d.kana === k) + '"' + (u ? " disabled aria-label=\"" + k + "（自由札" + u + "で使用中）\"" : "") + ">" + k + "</button>";
+          return '<button type="button" class="kana-btn" data-k="' + k + '" aria-pressed="' + (d.kana === k) + '"' + (u ? " disabled aria-label=\"" + mark(k) + T("（自由札") + u + T("で使用中）\"") : "") + ">" + (EN ? '<span class="kb-code">' + code(k) + '</span><span class="kb-kana" lang="ja">' + k + "</span>" : k) + "</button>";
         }).join("");
       }
       function collect() {
@@ -1367,7 +1441,7 @@
       function preview() {
         collect();
         var c = { id: "F" + slot, slot: slot, kana: d.kana || "？", country: d.country, title: d.title, yomi: d.yomi, text: d.text, lang: d.lang, image: d.image, type: "free" };
-        $("#pv").innerHTML = "<figure>" + face(c, "yomi") + "<figcaption>読み札</figcaption></figure><figure>" + face(c, "yomiBack") + "<figcaption>読み札（裏）</figcaption></figure><figure>" + face(c, "tori") + "<figcaption>取り札</figcaption></figure>";
+        $("#pv").innerHTML = "<figure>" + face(c, "yomi") + T("<figcaption>読み札</figcaption></figure><figure>") + face(c, "yomiBack") + T("<figcaption>読み札（裏）</figcaption></figure><figure>") + face(c, "tori") + T("<figcaption>取り札</figcaption></figure>");
       }
       drawKana(); preview();
       $$("[data-kt]").forEach(function (b) { b.onclick = function () { kanaTab = b.getAttribute("data-kt"); drawKana(); }; });
@@ -1385,9 +1459,9 @@
       $("#fImg").onchange = function () {
         var file = this.files && this.files[0]; this.value = "";
         if (!file) return;
-        if (!/^image\//.test(file.type)) { toast("画像ファイルを選んでください"); return; }
+        if (!/^image\//.test(file.type)) { toast(T("画像ファイルを選んでください")); return; }
         loadImage(file).then(function (img) { lastSrc = img; crop(img); })
-          .catch(function () { toast("画像を読み込めませんでした（HEIC は JPEG に変えてください）", 3800); });
+          .catch(function () { toast(T("画像を読み込めませんでした（HEIC は JPEG に変えてください）"), 3800); });
       };
       $("#imgCrop").onclick = function () {
         if (lastSrc) return crop(lastSrc);
@@ -1398,33 +1472,33 @@
       $("#tryRead").onclick = function () { collect(); TTS.speak(speechText(d.yomi), { btn: null, lang: d.lang }); };
       $("#cancel").onclick = list;
       if ($("#del")) $("#del").onclick = function () {
-        ask("この自由札を削除しますか？", "削除する").then(function (y) {
+        ask(T("この自由札を削除しますか？"), T("削除する")).then(function (y) {
           if (!y) return;
           store(FREE_KEY, freeRaw().filter(function (f) { return f && f.slot !== slot; }));
-          toast("削除しました"); list();
+          toast(T("削除しました")); list();
         });
       };
       $("#ef").addEventListener("submit", function (e) {
         e.preventDefault(); collect();
-        if (!d.kana) { toast("ひらがなを選んでください"); $("#kg button:not(:disabled)").focus(); return; }
-        if (!d.yomi) { toast("読み句を書いてください"); $("#fY0").focus(); return; }
+        if (!d.kana) { toast(T("ひらがなを選んでください")); $("#kg button:not(:disabled)").focus(); return; }
+        if (!d.yomi) { toast(T("読み句を書いてください")); $("#fY0").focus(); return; }
         var all = freeRaw().filter(function (f) { return f && f.slot !== slot; });
-        if (all.some(function (f) { return f.kana === d.kana; })) { toast("そのひらがなは、ほかの自由札が使っています"); return; }
+        if (all.some(function (f) { return f.kana === d.kana; })) { toast(T("そのひらがなは、ほかの自由札が使っています")); return; }
         all.push(d);
-        if (!store(FREE_KEY, all)) { toast("保存できませんでした。画像を小さくするか、プライベートモードをやめてください", 4200); return; }
-        toast("保存しました"); list();
+        if (!store(FREE_KEY, all)) { toast(T("保存できませんでした。画像を小さくするか、プライベートモードをやめてください"), 4200); return; }
+        toast(T("保存しました")); list();
       });
     }
 
     /* 書き出し：ファイル保存と、コピー（ファイル保存ができない画面でも使える）の両方を用意 */
     function exportFree() {
       var json = JSON.stringify({ app: "atarimae-karuta", version: 1, free: freeRaw() });
-      openModal('<div class="io"><h2 id="modalTitle" style="font-size:1.2rem">' + ruby("自由札《じゆうふだ》を書《か》き出《だ》す") + "</h2>" +
-        "<ol class=\"io-steps\"><li>" + ruby("「ファイルに保存《ほぞん》」を押《お》すと jiyufuda.json が保存《ほぞん》されます。") + "</li>" +
-        "<li>" + ruby("保存《ほぞん》できないとき（プレビュー画面《がめん》など）は「コピー」を押《お》して、メモ帳《ちょう》やメール、LINEなどに貼《は》り付《つ》けて保存《ほぞん》してください。") + "</li></ol>" +
-        '<div class="btn-row"><button type="button" class="btn btn-primary" id="ioSave">' + ic("download") + ruby("ファイルに保存《ほぞん》") + '</button>' +
-        '<button type="button" class="btn btn-blue" id="ioCopy">' + ruby("コピー") + "</button></div>" +
-        '<label class="field-label" for="ioText" style="margin-top:14px">' + ruby("書《か》き出《だ》したデータ") + ' <small class="hint">（' + Math.ceil(json.length / 1024) + " KB）</small></label>" +
+      openModal('<div class="io"><h2 id="modalTitle" style="font-size:1.2rem">' + ruby(T("自由札《じゆうふだ》を書《か》き出《だ》す")) + "</h2>" +
+        "<ol class=\"io-steps\"><li>" + ruby(T("「ファイルに保存《ほぞん》」を押《お》すと jiyufuda.json が保存《ほぞん》されます。")) + "</li>" +
+        "<li>" + ruby(T("保存《ほぞん》できないとき（プレビュー画面《がめん》など）は「コピー」を押《お》して、メモ帳《ちょう》やメール、LINEなどに貼《は》り付《つ》けて保存《ほぞん》してください。")) + "</li></ol>" +
+        '<div class="btn-row"><button type="button" class="btn btn-primary" id="ioSave">' + ic("download") + ruby(T("ファイルに保存《ほぞん》")) + '</button>' +
+        '<button type="button" class="btn btn-blue" id="ioCopy">' + ruby(T("コピー")) + "</button></div>" +
+        '<label class="field-label" for="ioText" style="margin-top:14px">' + ruby(T("書《か》き出《だ》したデータ")) + ' <small class="hint">（' + Math.ceil(json.length / 1024) + " KB）</small></label>" +
         '<textarea class="textarea io-text" id="ioText" readonly>' + esc(json) + "</textarea></div>");
       $("#ioSave").onclick = function () {
         try {
@@ -1433,18 +1507,18 @@
           a.href = URL.createObjectURL(blob); a.download = "jiyufuda.json";
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-          toast("保存を始めました。保存されないときは「コピー」を使ってください", 4200);
-        } catch (e) { toast("この画面ではファイルに保存できません。「コピー」を使ってください", 4200); }
+          toast(T("保存を始めました。保存されないときは「コピー」を使ってください"), 4200);
+        } catch (e) { toast(T("この画面ではファイルに保存できません。「コピー」を使ってください"), 4200); }
       };
       $("#ioCopy").onclick = function () {
         var ta = $("#ioText");
         function fallback() {
           ta.focus(); ta.select(); ta.setSelectionRange(0, json.length);
           var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
-          toast(ok ? "コピーしました" : "文字を全部選びました。長押し（右クリック）でコピーしてください", 4200);
+          toast(ok ? T("コピーしました") : T("文字を全部選びました。長押し（右クリック）でコピーしてください"), 4200);
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(json).then(function () { toast("コピーしました"); }, fallback);
+          navigator.clipboard.writeText(json).then(function () { toast(T("コピーしました")); }, fallback);
         } else fallback();
       };
     }
@@ -1464,13 +1538,13 @@
         });
         if (!clean.length) throw new Error();
         var save = function () {
-          if (!store(FREE_KEY, clean)) { toast("保存できませんでした", 3800); return; }
-          closeModal(); toast("読み込みました（" + clean.length + "枚）"); list();
+          if (!store(FREE_KEY, clean)) { toast(T("保存できませんでした"), 3800); return; }
+          closeModal(); toast(T("読み込みました（") + clean.length + T("枚）")); list();
         };
-        if (freeRaw().length) ask("今の自由札を、読み込んだ札で置きかえますか？", "置きかえる").then(function (y) { if (y) save(); });
+        if (freeRaw().length) ask(T("今の自由札を、読み込んだ札で置きかえますか？"), T("置きかえる")).then(function (y) { if (y) save(); });
         else save();
         return true;
-      } catch (e) { toast("読み込めませんでした。書き出したデータか確かめてください", 3800); return false; }
+      } catch (e) { toast(T("読み込めませんでした。書き出したデータか確かめてください"), 3800); return false; }
     }
     function importFree() {
       var file = this.files && this.files[0]; this.value = "";
@@ -1480,13 +1554,13 @@
       rd.readAsText(file);
     }
     function importPaste() {
-      openModal('<div class="io"><h2 id="modalTitle" style="font-size:1.2rem">' + ruby("貼《は》り付《つ》けて読《よ》み込《こ》む") + "</h2>" +
-        "<p>" + ruby("「コピー」で書《か》き出《だ》したデータを、下《した》に貼《は》り付《つ》けてください。") + "</p>" +
+      openModal('<div class="io"><h2 id="modalTitle" style="font-size:1.2rem">' + ruby(T("貼《は》り付《つ》けて読《よ》み込《こ》む")) + "</h2>" +
+        "<p>" + ruby(T("「コピー」で書《か》き出《だ》したデータを、下《した》に貼《は》り付《つ》けてください。")) + "</p>" +
         '<textarea class="textarea io-text" id="ioPaste" placeholder="{&quot;app&quot;:&quot;atarimae-karuta&quot;, ...}"></textarea>' +
-        '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn btn-primary" id="ioLoad">' + ic("upload") + ruby("読《よ》み込《こ》む") + "</button></div></div>");
+        '<div class="btn-row" style="margin-top:12px"><button type="button" class="btn btn-primary" id="ioLoad">' + ic("upload") + ruby(T("読《よ》み込《こ》む")) + "</button></div></div>");
       $("#ioLoad").onclick = function () {
         var t = $("#ioPaste").value;
-        if (!t.trim()) { toast("データを貼り付けてください"); return; }
+        if (!t.trim()) { toast(T("データを貼り付けてください")); return; }
         importText(t);
       };
     }
@@ -1510,12 +1584,12 @@
     return new Promise(function (resolve) {
       var done = false;
       openModal(
-        '<div class="cropper"><h2 id="modalTitle" style="font-size:1.15rem">' + ruby("写真《しゃしん》を切《き》り取《と》る") + "</h2>" +
-        '<p class="hint" style="margin:-4px 0 10px">' + ruby("ドラッグで位置《いち》を動《うご》かし、スライダー（または2本指《ほんゆび》・マウスホイール）で拡大《かくだい》します。") + "</p>" +
+        '<div class="cropper"><h2 id="modalTitle" style="font-size:1.15rem">' + ruby(T("写真《しゃしん》を切《き》り取《と》る")) + "</h2>" +
+        '<p class="hint" style="margin:-4px 0 10px">' + ruby(T("ドラッグで位置《いち》を動《うご》かし、スライダー（または2本指《ほんゆび》・マウスホイール）で拡大《かくだい》します。")) + "</p>" +
         '<div class="crop-stage"><div class="crop-view" id="cv"><canvas id="cc"></canvas><div class="crop-frame" aria-hidden="true"></div></div></div>' +
-        '<div class="crop-tools"><label class="crop-zoom"><span aria-hidden="true">－</span><input type="range" id="cz" min="1" max="4" step="0.01" value="1" aria-label="拡大"><span aria-hidden="true">＋</span></label>' +
-        '<button type="button" class="btn btn-sm" id="crot">' + ic("rotate") + ruby("回転《かいてん》") + '</button><button type="button" class="btn btn-sm btn-ghost" id="creset">' + ruby("元《もと》に戻《もど》す") + "</button></div>" +
-        '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn btn-primary" id="cok">' + ruby("この形《かたち》で決定《けってい》") + '</button><button type="button" class="btn" id="cng">' + ruby("やめる") + "</button></div></div>",
+        T('<div class="crop-tools"><label class="crop-zoom"><span aria-hidden="true">－</span><input type="range" id="cz" min="1" max="4" step="0.01" value="1" aria-label="拡大"><span aria-hidden="true">＋</span></label>') +
+        '<button type="button" class="btn btn-sm" id="crot">' + ic("rotate") + ruby(T("回転《かいてん》")) + '</button><button type="button" class="btn btn-sm btn-ghost" id="creset">' + ruby(T("元《もと》に戻《もど》す")) + "</button></div>" +
+        '<div class="btn-row" style="margin-top:14px"><button type="button" class="btn btn-primary" id="cok">' + ruby(T("この形《かたち》で決定《けってい》")) + '</button><button type="button" class="btn" id="cng">' + ruby(T("やめる")) + "</button></div></div>",
         { onClose: function () { if (!done) resolve(null); } });
 
       var view = $("#cv"), cv = $("#cc"), ctx = cv.getContext("2d"), zoomEl = $("#cz");
@@ -1642,15 +1716,15 @@
 
   /* ---------- 入口：部屋をつくる／コードで入る ---------- */
   function viewOnline() {
-    document.title = "みんなで対戦｜当たり前カルタ";
-    main.innerHTML = '<div class="setup">' + pageHead("みんなで対戦《たいせん》", "online") +
-      '<p class="lead">' + ruby("招待《しょうたい》リンクを共有《きょうゆう》して、2〜6人《にん》でカルタ対戦《たいせん》ができます。") + "</p>" +
-      '<div class="notice" id="noServer" hidden>' + ruby("この画面《がめん》ではオンライン対戦《たいせん》が使《つか》えません。Cloudflare に公開《こうかい》したサイト（またはローカルサーバー）で開《ひら》いてください。") + "</div>" +
-      '<div class="entry-grid" role="group" aria-label="えらぶ">' +
+    document.title = T("みんなで対戦｜当たり前カルタ");
+    main.innerHTML = '<div class="setup">' + pageHead(T("みんなで対戦《たいせん》"), "online") +
+      '<p class="lead">' + ruby(T("招待《しょうたい》リンクを共有《きょうゆう》して、2〜6人《にん》でカルタ対戦《たいせん》ができます。")) + "</p>" +
+      '<div class="notice" id="noServer" hidden>' + ruby(T("この画面《がめん》ではオンライン対戦《たいせん》が使《つか》えません。Cloudflare に公開《こうかい》したサイト（またはローカルサーバー）で開《ひら》いてください。")) + "</div>" +
+      T('<div class="entry-grid" role="group" aria-label="えらぶ">') +
       '<button type="button" class="entry-card" data-entry="make" aria-pressed="false"><span class="mode-icon" style="background:var(--red)" aria-hidden="true">' + ICON.users + "</span>" +
-      "<h3>" + ruby("ルームを作《つく》る") + "</h3><p>" + ruby("ルームを作《つく》って、招待《しょうたい》リンクを友《とも》だちに送《おく》ります。") + "</p></button>" +
+      "<h3>" + ruby(T("ルームを作《つく》る")) + "</h3><p>" + ruby(T("ルームを作《つく》って、招待《しょうたい》リンクを友《とも》だちに送《おく》ります。")) + "</p></button>" +
       '<button type="button" class="entry-card" data-entry="join" aria-pressed="false"><span class="mode-icon" style="background:var(--blue)" aria-hidden="true">' + ICON.upload.replace("M12 20V9M7 13.5l5-5 5 5M5 4h14", "M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M14 8l4 4-4 4M18 12H9") + "</span>" +
-      "<h3>" + ruby("ルームに参加《さんか》する") + "</h3><p>" + ruby("もらった招待《しょうたい》リンク（またはルームコード）で入《はい》ります。") + "</p></button>" +
+      "<h3>" + ruby(T("ルームに参加《さんか》する")) + "</h3><p>" + ruby(T("もらった招待《しょうたい》リンク（またはルームコード）で入《はい》ります。")) + "</p></button>" +
       "</div>" +
       '<form class="panel form" id="entryForm" hidden></form></div>';
     var mode = null;
@@ -1658,11 +1732,11 @@
       mode = m;
       $$("[data-entry]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-entry") === m); });
       var f = $("#entryForm"); f.hidden = false;
-      f.innerHTML = '<h2 class="section-title">' + ruby(m === "make" ? "ルームを作《つく》る" : "ルームに参加《さんか》する") + "</h2>" +
-        '<div><label class="field-label" for="nName">' + ruby("あなたの名前《なまえ》") + '</label><input class="input" id="nName" maxlength="12" autocomplete="nickname" value="' + esc(myName()) + '" placeholder="例：ゆい"></div>' +
-        (m === "join" ? '<div><label class="field-label" for="jCode">' + ruby("招待《しょうたい》リンク または ルームコード") + '</label><input class="input" id="jCode" autocomplete="off" autocapitalize="characters" placeholder="https://…/#/room/K7MPQ または K7MPQ"></div>' : "") +
-        '<div class="btn-row"><button type="submit" class="btn ' + (m === "make" ? "btn-primary" : "btn-blue") + ' btn-lg" id="entryGo">' + ruby(m === "make" ? "ルームを作《つく》る" : "参加《さんか》する") + "</button></div>" +
-        (m === "join" ? '<p class="hint">' + ruby("招待《しょうたい》リンクを直接《ちょくせつ》開《ひら》いた場合《ばあい》は、そのまま名前《なまえ》を入《い》れるだけで参加《さんか》できます。") + "</p>" : '<p class="hint">' + ruby("作《つく》ったあと、招待《しょうたい》リンクをコピーして送《おく》れます（最大《さいだい》6人《にん》）。") + "</p>");
+      f.innerHTML = '<h2 class="section-title">' + ruby(m === "make" ? T("ルームを作《つく》る") : T("ルームに参加《さんか》する")) + "</h2>" +
+        '<div><label class="field-label" for="nName">' + ruby(T("あなたの名前《なまえ》")) + '</label><input class="input" id="nName" maxlength="12" autocomplete="nickname" value="' + esc(myName()) + T('" placeholder="例：ゆい"></div>') +
+        (m === "join" ? '<div><label class="field-label" for="jCode">' + ruby(T("招待《しょうたい》リンク または ルームコード")) + T('</label><input class="input" id="jCode" autocomplete="off" autocapitalize="characters" placeholder="https://…/#/room/K7MPQ または K7MPQ"></div>') : "") +
+        '<div class="btn-row"><button type="submit" class="btn ' + (m === "make" ? "btn-primary" : "btn-blue") + ' btn-lg" id="entryGo">' + ruby(m === "make" ? T("ルームを作《つく》る") : T("参加《さんか》する")) + "</button></div>" +
+        (m === "join" ? '<p class="hint">' + ruby(T("招待《しょうたい》リンクを直接《ちょくせつ》開《ひら》いた場合《ばあい》は、そのまま名前《なまえ》を入《い》れるだけで参加《さんか》できます。")) + "</p>" : '<p class="hint">' + ruby(T("作《つく》ったあと、招待《しょうたい》リンクをコピーして送《おく》れます（最大《さいだい》6人《にん》）。")) + "</p>");
       setTimeout(function () { var el = m === "join" && myName() ? $("#jCode") : $("#nName"); if (el) el.focus(); }, 40);
       f.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -1670,18 +1744,18 @@
     $("#entryForm").addEventListener("submit", function (e) {
       e.preventDefault();
       var n = $("#nName").value.trim().slice(0, 12);
-      if (!n) { toast("名前を入れてください"); $("#nName").focus(); return; }
+      if (!n) { toast(T("名前を入れてください")); $("#nName").focus(); return; }
       store("karuta-name", n);
       unlockSpeech();
       if (mode === "make") {
         var b = $("#entryGo"); b.disabled = true;
         serverOk().then(function (code) { location.hash = "#/room/" + code; })
-          .catch(function () { $("#noServer").hidden = false; b.disabled = false; toast("サーバーにつながりません"); });
+          .catch(function () { $("#noServer").hidden = false; b.disabled = false; toast(T("サーバーにつながりません")); });
         return;
       }
       var raw = $("#jCode").value.trim();
       var m2 = raw.match(/room\/([A-Za-z0-9]{4,8})/) || raw.toUpperCase().replace(/[^A-Z0-9]/g, "").match(/^([A-Z0-9]{4,8})$/);
-      if (!m2) { toast("招待リンクかルームコードを確かめてください", 3200); $("#jCode").focus(); return; }
+      if (!m2) { toast(T("招待リンクかルームコードを確かめてください"), 3200); $("#jCode").focus(); return; }
       location.hash = "#/room/" + m2[1].toUpperCase();
     });
     serverOk().catch(function () { $("#noServer").hidden = false; });
@@ -1691,7 +1765,7 @@
   function viewRoom(code) {
     code = String(code || "").toUpperCase();
     if (!/^[A-Z0-9]{4,8}$/.test(code)) { location.hash = "#/online"; return; }
-    document.title = "ルーム " + code + "｜当たり前カルタ";
+    document.title = T("ルーム ") + code + T("｜当たり前カルタ");
     var pid = myPid();
     var ws = null, alive = true, retry = 0, retryTimer = null, S = null, freeMap = {};
     var lastRound = null, lastPhase = null, spoken = null, offset = 0, tick = null, flashT = {};
@@ -1700,14 +1774,14 @@
     connect();
 
     function askName() {
-      main.innerHTML = '<div class="setup">' + pageHead("みんなで対戦《たいせん》", "online") +
-        '<form class="panel form" id="af"><p>' + ruby("ルーム") + ' <b class="room-code">' + esc(code) + "</b> " + ruby("に招待《しょうたい》されました。") + "</p>" +
-        '<div><label class="field-label" for="aName">' + ruby("あなたの名前《なまえ》") + '</label><input class="input" id="aName" maxlength="12" autocomplete="nickname" placeholder="例：ゆい"></div>' +
-        '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby("参加《さんか》する") + "</button></div></form></div>";
+      main.innerHTML = '<div class="setup">' + pageHead(T("みんなで対戦《たいせん》"), "online") +
+        '<form class="panel form" id="af"><p>' + ruby(T("ルーム")) + ' <b class="room-code">' + esc(code) + "</b> " + ruby(T("に招待《しょうたい》されました。")) + "</p>" +
+        '<div><label class="field-label" for="aName">' + ruby(T("あなたの名前《なまえ》")) + T('</label><input class="input" id="aName" maxlength="12" autocomplete="nickname" placeholder="例：ゆい"></div>') +
+        '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby(T("参加《さんか》する")) + "</button></div></form></div>";
       $("#af").addEventListener("submit", function (e) {
         e.preventDefault();
         var n = $("#aName").value.trim().slice(0, 12);
-        if (!n) { toast("名前を入れてください"); return; }
+        if (!n) { toast(T("名前を入れてください")); return; }
         store("karuta-name", n); unlockSpeech(); connect();
       });
       setTimeout(function () { $("#aName") && $("#aName").focus(); }, 50);
@@ -1721,7 +1795,7 @@
     }
     function connect() {
       if (!alive) return;
-      if (!S) main.innerHTML = '<div class="setup"><div class="panel mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby("ルームにつないでいます…") + "</div></div>";
+      if (!S) main.innerHTML = '<div class="setup"><div class="panel mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby(T("ルームにつないでいます…")) + "</div></div>";
       try { ws = new WebSocket(wsUrl()); } catch (e) { return noServer(); }
       var opened = false;
       ws.onopen = function () {
@@ -1744,23 +1818,26 @@
     }
     function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
     function noServer() {
-      main.innerHTML = '<div class="setup">' + pageHead("みんなで対戦《たいせん》", "online") +
-        '<div class="panel"><p class="notice">' + ruby("サーバーにつながりませんでした。この画面《がめん》（プレビューなど）ではオンライン対戦《たいせん》が使《つか》えません。Cloudflare に公開《こうかい》したサイトで開《ひら》いてください。") + "</p>" +
-        '<div class="btn-row"><button type="button" class="btn btn-primary" id="rt">' + ruby("もう一度《いちど》つなぐ") + '</button><a class="btn btn-ghost" href="#/online">' + ruby("もどる") + "</a></div></div></div>";
+      main.innerHTML = '<div class="setup">' + pageHead(T("みんなで対戦《たいせん》"), "online") +
+        '<div class="panel"><p class="notice">' + ruby(T("サーバーにつながりませんでした。この画面《がめん》（プレビューなど）ではオンライン対戦《たいせん》が使《つか》えません。Cloudflare に公開《こうかい》したサイトで開《ひら》いてください。")) + "</p>" +
+        '<div class="btn-row"><button type="button" class="btn btn-primary" id="rt">' + ruby(T("もう一度《いちど》つなぐ")) + '</button><a class="btn btn-ghost" href="#/online">' + ruby(T("もどる")) + "</a></div></div></div>";
       $("#rt").onclick = function () { S = null; connect(); };
     }
     function banner(on) {
       var b = $("#mpBanner");
-      if (on && !b) { b = document.createElement("div"); b.id = "mpBanner"; b.className = "mp-banner"; b.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + ruby("接続《せつぞく》が切《き》れました。つなぎ直《なお》しています…"); document.body.appendChild(b); }
+      if (on && !b) { b = document.createElement("div"); b.id = "mpBanner"; b.className = "mp-banner"; b.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + ruby(T("接続《せつぞく》が切《き》れました。つなぎ直《なお》しています…")); document.body.appendChild(b); }
       if (!on && b) b.remove();
     }
 
     function onMsg(m) {
       if (m.t === "freecard" && m.card && m.card.id) { freeMap[m.card.id] = m.card; if (S) render(); return; }
       if (m.t === "error") {
+        /* サーバーからの知らせは日本語。英語のときは、知らせの種類（code）に合わせた英語にする */
+        if (EN) m.msg = ({ bad: "Please enter your name.", playing: "A game is in progress in this room. Please wait until it ends.",
+          full: "This room is full (up to 6 players).", kicked: "You were removed from the room.", few: "You need at least 2 players to start." })[m.code] || m.msg;
         if (m.code === "few" || m.code === "bad") { toast(m.msg, 3600); return; }
         alive = false; try { ws.close(); } catch (e) {}
-        main.innerHTML = '<div class="setup">' + pageHead("みんなで対戦《たいせん》", "online") + '<div class="panel"><p class="notice">' + esc(m.msg) + '</p><div class="btn-row"><a class="btn btn-primary" href="#/online">' + ruby("もどる") + "</a></div></div></div>";
+        main.innerHTML = '<div class="setup">' + pageHead(T("みんなで対戦《たいせん》"), "online") + '<div class="panel"><p class="notice">' + esc(m.msg) + '</p><div class="btn-row"><a class="btn btn-primary" href="#/online">' + ruby(T("もどる")) + "</a></div></div></div>";
         return;
       }
       if (m.t === "event") return onEvent(m);
@@ -1792,10 +1869,10 @@
 
     function scoreRow() {
       var top = Math.max.apply(null, S.players.map(function (p) { return p.score; }));
-      return '<div class="mp-scores" role="group" aria-label="得点">' + S.players.map(function (p) {
+      return T('<div class="mp-scores" role="group" aria-label="得点">') + S.players.map(function (p) {
         var lead = S.phase !== "lobby" && p.score === top && top > 0;
         return '<div class="mp-score' + (p.pid === pid ? " me" : "") + (lead ? " lead" : "") + (p.online ? "" : " off") + '" style="--pc:' + esc(p.color) + '">' +
-          avatar(p.color) + '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? '<small>' + ruby("あなた") + "</small>" : "") + "</span>" +
+          avatar(p.color) + '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? '<small>' + ruby(T("あなた")) + "</small>" : "") + "</span>" +
           '<b class="mp-pts" data-pid="' + esc(p.pid) + '">' + p.score + "</b></div>";
       }).join("") + "</div>";
     }
@@ -1806,44 +1883,45 @@
       var slots = [];
       for (var i = 0; i < S.max; i++) {
         var p = S.players[i];
-        if (!p) { slots.push('<li class="mp-slot empty"><span class="mp-avatar ghost" aria-hidden="true">' + ICON.person + "</span>" + ruby("空《あ》き") + "</li>"); continue; }
+        if (!p) { slots.push('<li class="mp-slot empty"><span class="mp-avatar ghost" aria-hidden="true">' + ICON.person + "</span>" + ruby(T("空《あ》き")) + "</li>"); continue; }
         slots.push('<li class="mp-slot' + (p.online ? "" : " off") + '">' + avatar(p.color) +
-          '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? " <small>（" + ruby("あなた") + "）</small>" : "") + "</span>" +
-          (p.pid === S.host ? '<span class="badge host-badge">' + ruby("ホスト") + "</span>" : "") +
-          (p.online ? "" : '<span class="badge" style="background:var(--ink-soft)">' + ruby("接続《せつぞく》待《ま》ち") + "</span>") +
-          (host && p.pid !== pid ? '<button type="button" class="mp-kick" data-kick="' + esc(p.pid) + '" aria-label="' + esc(p.name) + 'を外す">×</button>' : "") + "</li>");
+          '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? " <small>" + paren(ruby(T("あなた"))) + "</small>" : "") + "</span>" +
+          (p.pid === S.host ? '<span class="badge host-badge">' + ruby(T("ホスト")) + "</span>" : "") +
+          (p.online ? "" : '<span class="badge" style="background:var(--ink-soft)">' + ruby(T("接続《せつぞく》待《ま》ち")) + "</span>") +
+          (host && p.pid !== pid ? '<button type="button" class="mp-kick" data-kick="' + esc(p.pid) + '" aria-label="' + esc(p.name) + T('を外す">×</button>') : "") + "</li>");
       }
       var used = (S.freeUsed || []).map(cardOf);
-      var skipped = (S.freeSkipped || []).map(function (k) { var o = playerOf(k.owner), b = playerOf(k.by); return "「" + esc(k.kana) + "」" + esc(o ? o.name : "") + "（" + esc(b ? b.name : "") + "さんの札と重なりました）"; });
+      var skipped = (S.freeSkipped || []).map(function (k) { var o = playerOf(k.owner), b = playerOf(k.by); return EN ? esc(code(k.kana)) + " · " + esc(o ? o.name : "") + " (same code as " + esc(b ? b.name : "") + "’s card)"
+          : "「" + esc(k.kana) + "」" + esc(o ? o.name : "") + "（" + esc(b ? b.name : "") + T("さんの札と重なりました）"); });
       var dis = host ? "" : " disabled";
       var onlineN = S.players.filter(function (p) { return p.online; }).length;
       main.innerHTML = '<div class="mp" id="mpLobby">' +
-        pageHead("みんなで対戦《たいせん》", "online") +
-        '<div class="mp-invite panel"><div class="mp-code-wrap"><span class="hint" style="margin:0">' + ruby("ルームコード") + '</span><b class="room-code big-code">' + esc(code) + "</b></div>" +
-        '<div class="mp-link"><label class="field-label" for="invLink">' + ruby("招待《しょうたい》リンク") + '</label><div class="mp-link-row"><input class="input" id="invLink" readonly value="' + esc(link) + '">' +
-        '<button type="button" class="btn btn-blue" id="copyLink">' + ruby("コピー") + "</button>" +
-        (navigator.share ? '<button type="button" class="btn" id="shareLink">' + ruby("送《おく》る") + "</button>" : "") + "</div>" +
-        '<p class="hint">' + ruby("このリンクを友《とも》だちに送《おく》ると、同《おな》じルームに入《はい》れます（最大《さいだい》6人《にん》）。") + "</p></div></div>" +
+        pageHead(T("みんなで対戦《たいせん》"), "online") +
+        '<div class="mp-invite panel"><div class="mp-code-wrap"><span class="hint" style="margin:0">' + ruby(T("ルームコード")) + '</span><b class="room-code big-code">' + esc(code) + "</b></div>" +
+        '<div class="mp-link"><label class="field-label" for="invLink">' + ruby(T("招待《しょうたい》リンク")) + '</label><div class="mp-link-row"><input class="input" id="invLink" readonly value="' + esc(link) + '">' +
+        '<button type="button" class="btn btn-blue" id="copyLink">' + ruby(T("コピー")) + "</button>" +
+        (navigator.share ? '<button type="button" class="btn" id="shareLink">' + ruby(T("送《おく》る")) + "</button>" : "") + "</div>" +
+        '<p class="hint">' + ruby(T("このリンクを友《とも》だちに送《おく》ると、同《おな》じルームに入《はい》れます（最大《さいだい》6人《にん》）。")) + "</p></div></div>" +
         '<div class="mp-lobby-grid">' +
-        '<section class="panel"><h2 class="section-title">' + ruby("参加者《さんかしゃ》") + " " + S.players.length + " / " + S.max + '</h2><ul class="mp-slots">' + slots.join("") + "</ul></section>" +
-        '<section class="panel form" id="mpSet"><h2 class="section-title">' + ruby("ルール") + (host ? "" : ' <small class="hint">（' + ruby("ホストが決《き》めます") + "）</small>") + "</h2>" +
-        "<fieldset><legend>" + ruby("札《ふだ》の数《かず》") + '</legend><div class="opt-row opt-even">' +
-        [10, 20, 44].map(function (n) { return '<label class="opt"><input type="radio" name="mcount" value="' + n + '"' + (s.count === n ? " checked" : "") + dis + '><span><b class="opt-c">' + (n === 44 ? ruby("全部《ぜんぶ》") + "<small>44" + ruby("枚《まい》") + "</small>" : n + ruby("枚《まい》")) + "</b></span></label>"; }).join("") + "</div></fieldset>" +
-        '<label class="check"><input type="checkbox" id="mSpecial"' + (s.special ? " checked" : "") + dis + "> " + ruby("特別札《とくべつふだ》（を・ん）で話《はな》し合《あ》う") + "</label>" +
-        '<label class="check"><input type="checkbox" id="mFree"' + (s.free ? " checked" : "") + dis + "> " + ruby("みんなの自由札《じゆうふだ》を使《つか》う") + "（" + used.length + ruby("枚《まい》") + "）</label>" +
-        (used.length ? '<div class="mp-free">' + used.map(function (c) { var o = playerOf(c.owner); return '<button type="button" class="seen-item" data-id="' + esc(c.id) + '">' + face(c, "yomi") + "<span>" + kanaTag(c) + esc(o ? o.name : "") + "</span></button>"; }).join("") + "</div>" : '<p class="hint">' + ruby("自由札《じゆうふだ》は、それぞれが「自由札《じゆうふだ》をつくる」で作《つく》った札《ふだ》が自動《じどう》で集《あつ》まります。") + "</p>") +
-        (skipped.length ? '<p class="hint">' + ruby("同《おな》じひらがなの札《ふだ》は先《さき》に入《はい》った人《ひと》の札《ふだ》だけ使《つか》います：") + "<br>" + skipped.join("<br>") + "</p>" : "") +
-        "<fieldset><legend>" + ruby("読《よ》み上《あ》げ") + '</legend><div class="opt-row">' +
-        [["all", "全員《ぜんいん》の端末《たんまつ》", "それぞれの場所《ばしょ》で遊《あそ》ぶとき"], ["host", "ホストの端末《たんまつ》だけ", "同《おな》じ教室《きょうしつ》で遊《あそ》ぶとき"], ["none", "読《よ》み上《あ》げない", "文字《もじ》だけ"]].map(function (v) {
+        '<section class="panel"><h2 class="section-title">' + ruby(T("参加者《さんかしゃ》")) + " " + S.players.length + " / " + S.max + '</h2><ul class="mp-slots">' + slots.join("") + "</ul></section>" +
+        '<section class="panel form" id="mpSet"><h2 class="section-title">' + ruby(T("ルール")) + (host ? "" : ' <small class="hint">' + paren(ruby(T("ホストが決《き》めます"))) + "</small>") + "</h2>" +
+        "<fieldset><legend>" + ruby(T("札《ふだ》の数《かず》")) + '</legend><div class="opt-row opt-even">' +
+        [10, 20, 44].map(function (n) { return '<label class="opt"><input type="radio" name="mcount" value="' + n + '"' + (s.count === n ? " checked" : "") + dis + '><span><b class="opt-c">' + (n === 44 ? ruby(T("全部《ぜんぶ》")) + "<small>44" + ruby(T("枚《まい》")) + "</small>" : n + ruby(T("枚《まい》"))) + "</b></span></label>"; }).join("") + "</div></fieldset>" +
+        '<label class="check"><input type="checkbox" id="mSpecial"' + (s.special ? " checked" : "") + dis + "> " + ruby(T("特別札《とくべつふだ》（を・ん）で話《はな》し合《あ》う")) + "</label>" +
+        '<label class="check"><input type="checkbox" id="mFree"' + (s.free ? " checked" : "") + dis + "> " + ruby(T("みんなの自由札《じゆうふだ》を使《つか》う")) + paren(used.length + ruby(T("枚《まい》"))) + "</label>" +
+        (used.length ? '<div class="mp-free">' + used.map(function (c) { var o = playerOf(c.owner); return '<button type="button" class="seen-item" data-id="' + esc(c.id) + '">' + face(c, "yomi") + "<span>" + kanaTag(c) + esc(o ? o.name : "") + "</span></button>"; }).join("") + "</div>" : '<p class="hint">' + ruby(T("自由札《じゆうふだ》は、それぞれが「自由札《じゆうふだ》をつくる」で作《つく》った札《ふだ》が自動《じどう》で集《あつ》まります。")) + "</p>") +
+        (skipped.length ? '<p class="hint">' + ruby(T("同《おな》じひらがなの札《ふだ》は先《さき》に入《はい》った人《ひと》の札《ふだ》だけ使《つか》います：")) + "<br>" + skipped.join("<br>") + "</p>" : "") +
+        "<fieldset><legend>" + ruby(T("読《よ》み上《あ》げ")) + '</legend><div class="opt-row">' +
+        [["all", T("全員《ぜんいん》の端末《たんまつ》"), T("それぞれの場所《ばしょ》で遊《あそ》ぶとき")], ["host", T("ホストの端末《たんまつ》だけ"), T("同《おな》じ教室《きょうしつ》で遊《あそ》ぶとき")], ["none", T("読《よ》み上《あ》げない"), T("文字《もじ》だけ")]].map(function (v) {
           return '<label class="opt"><input type="radio" name="mvoice" value="' + v[0] + '"' + (s.voice === v[0] ? " checked" : "") + dis + "><span>" + ruby(v[1]) + "<small>" + ruby(v[2]) + "</small></span></label>";
         }).join("") + "</div></fieldset>" +
         "</section></div>" +
         '<div class="mp-start">' + (host
-          ? '<button type="button" class="btn btn-primary btn-lg" id="mpStart"' + (onlineN < S.min ? " disabled" : "") + ">" + ruby("対戦《たいせん》スタート") + "</button>" + (onlineN < S.min ? '<p class="hint">' + ruby("2人《ふたり》以上《いじょう》そろうと始《はじ》められます。") + "</p>" : "")
-          : '<p class="mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby("ホストが始《はじ》めるのを待《ま》っています…") + "</p>") +
-        '<a class="btn btn-ghost" href="#/online">' + ruby("ルームを出《で》る") + "</a></div></div>";
+          ? '<button type="button" class="btn btn-primary btn-lg" id="mpStart"' + (onlineN < S.min ? " disabled" : "") + ">" + ruby(T("対戦《たいせん》スタート")) + "</button>" + (onlineN < S.min ? '<p class="hint">' + ruby(T("2人《ふたり》以上《いじょう》そろうと始《はじ》められます。")) + "</p>" : "")
+          : '<p class="mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby(T("ホストが始《はじ》めるのを待《ま》っています…")) + "</p>") +
+        '<a class="btn btn-ghost" href="#/online">' + ruby(T("ルームを出《で》る")) + "</a></div></div>";
       $("#copyLink").onclick = function () { copyText(link); };
-      if ($("#shareLink")) $("#shareLink").onclick = function () { navigator.share({ title: "当たり前カルタ", text: "当たり前カルタで対戦しよう！", url: link }).catch(function () {}); };
+      if ($("#shareLink")) $("#shareLink").onclick = function () { navigator.share({ title: T("当たり前カルタ"), text: T("当たり前カルタで対戦しよう！"), url: link }).catch(function () {}); };
       $$(".mp-free .seen-item").forEach(function (b) { b.onclick = function () { showDetail(cardOf(b.getAttribute("data-id"))); }; });
       if (host) {
         var push = function () {
@@ -1860,33 +1938,33 @@
       var fallback = function () {
         var i = $("#invLink"); if (!i) return;
         i.focus(); i.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
-        toast(ok ? "コピーしました" : "リンクを選びました。長押し（右クリック）でコピーしてください", 3600);
+        toast(ok ? T("コピーしました") : T("リンクを選びました。長押し（右クリック）でコピーしてください"), 3600);
       };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast("コピーしました"); }, fallback);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast(T("コピーしました")); }, fallback);
       else fallback();
     }
 
     function renderGameFrame() {
       main.innerHTML = '<div class="game mp-game" id="mpRoot">' +
-        '<div class="game-tools"><button type="button" class="btn btn-sm" data-help="online" aria-label="遊び方">？<span class="lbl"> ' + ruby("遊《あそ》び方《かた》") + "</span></button>" +
-        (isHost() ? '<button type="button" class="btn btn-sm btn-ghost" id="mpEnd">' + ruby("対戦《たいせん》を終《お》える") + "</button>" : "") +
-        '<button type="button" class="btn btn-sm btn-ghost" id="mpLeave">' + ruby("ルームを出《で》る") + "</button></div>" +
+        T('<div class="game-tools"><button type="button" class="btn btn-sm" data-help="online" aria-label="遊び方">？<span class="lbl"> ') + ruby(T("遊《あそ》び方《かた》")) + "</span></button>" +
+        (isHost() ? '<button type="button" class="btn btn-sm btn-ghost" id="mpEnd">' + ruby(T("対戦《たいせん》を終《お》える")) + "</button>" : "") +
+        '<button type="button" class="btn btn-sm btn-ghost" id="mpLeave">' + ruby(T("ルームを出《で》る")) + "</button></div>" +
         '<div class="cpu-head"><div class="mp-scorebar"><div id="mpScores"></div><span class="mp-prog" id="mpProg"></span></div><div id="mpTop"></div></div>' +
         '<div id="mpBody"></div></div>';
-      $("#mpLeave").onclick = function () { ask("ルームを出ますか？", "出る").then(function (y) { if (y) location.hash = "#/online"; }); };
-      if ($("#mpEnd")) $("#mpEnd").onclick = function () { ask("対戦を終わって結果を見ますか？", "終える").then(function (y) { if (y) send({ t: "end" }); }); };
+      $("#mpLeave").onclick = function () { ask(T("ルームを出ますか？"), T("出る")).then(function (y) { if (y) location.hash = "#/online"; }); };
+      if ($("#mpEnd")) $("#mpEnd").onclick = function () { ask(T("対戦を終わって結果を見ますか？"), T("終える")).then(function (y) { if (y) send({ t: "end" }); }); };
       var r = S.round, c = r && cardOf(r.id);
       if (S.phase === "discuss") {
         var seen = (S.seen || []).map(cardOf);
         $("#mpTop").innerHTML = "";
         $("#mpBody").innerHTML = '<div class="discuss">' +
           '<div class="stage-col"><div class="stage-card">' + face(c, "yomi") + "</div></div>" +
-          '<div class="stage-col" style="align-items:stretch"><div class="discuss-q"><p style="font-size:.95rem;color:var(--ink-soft);margin-bottom:4px">' + ruby("特別札《とくべつふだ》・話《はな》し合《あ》い") + "</p>" +
+          '<div class="stage-col" style="align-items:stretch"><div class="discuss-q"><p style="font-size:.95rem;color:var(--ink-soft);margin-bottom:4px">' + ruby(T("特別札《とくべつふだ》・話《はな》し合《あ》い")) + "</p>" +
           "<h2>" + kanaTag(c) + ruby(c.title) + "</h2><p>" + ruby(c.text) + "</p>" +
-          '<div class="btn-row" style="margin-top:12px">' + speakBtn("読み上げる", 'id="mpSay"') + "</div></div>" +
-          '<div class="panel"><h3 style="font-size:1rem">' + ruby("これまでに出《で》た札《ふだ》") + "（" + seen.length + "）</h3>" +
-          (seen.length ? '<div class="seen-list">' + seen.map(function (x) { return '<button type="button" class="seen-item" data-id="' + esc(x.id) + '">' + face(x, "tori") + "<span>" + kanaTag(x) + ruby(x.country || "") + "</span></button>"; }).join("") + "</div>" : "<p>" + ruby("まだありません。") + "</p>") + "</div>" +
-          '<div class="mp-start">' + (isHost() ? '<button type="button" class="btn btn-primary btn-lg" id="mpNext">' + ruby("話《はな》し合《あ》い終了《しゅうりょう》・次《つぎ》の札《ふだ》へ") + " →</button>" : '<p class="mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby("話《はな》し合《あ》いが終《お》わったら、ホストが次《つぎ》に進《すす》めます") + "</p>") + "</div>" +
+          '<div class="btn-row" style="margin-top:12px">' + speakBtn(T("読み上げる"), 'id="mpSay"') + "</div></div>" +
+          '<div class="panel"><h3 style="font-size:1rem">' + ruby(T("これまでに出《で》た札《ふだ》")) + paren(seen.length) + "</h3>" +
+          (seen.length ? '<div class="seen-list">' + seen.map(function (x) { return '<button type="button" class="seen-item" data-id="' + esc(x.id) + '">' + face(x, "tori") + "<span>" + kanaTag(x) + ruby(x.country || "") + "</span></button>"; }).join("") + "</div>" : "<p>" + ruby(T("まだありません。")) + "</p>") + "</div>" +
+          '<div class="mp-start">' + (isHost() ? '<button type="button" class="btn btn-primary btn-lg" id="mpNext">' + ruby(T("話《はな》し合《あ》い終了《しゅうりょう》・次《つぎ》の札《ふだ》へ")) + " →</button>" : '<p class="mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby(T("話《はな》し合《あ》いが終《お》わったら、ホストが次《つぎ》に進《すす》めます")) + "</p>") + "</div>" +
           "</div></div>";
         $("#mpSay").onclick = function () { speakCard(c, "text", $("#mpSay")); };
         if ($("#mpNext")) $("#mpNext").onclick = function () { send({ t: "next" }); };
@@ -1895,18 +1973,18 @@
         return;
       }
       $("#mpTop").innerHTML = '<div class="reader"><div class="mini">' + face(c, "yomi") + '</div><div class="reader-text" id="rText" aria-live="polite"' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</div>" +
-        speakBtn("もう一度読み上げる", 'id="again"') + "</div>" +
+        speakBtn(T("もう一度読み上げる"), 'id="again"') + "</div>" +
         '<div class="timebar" aria-hidden="true"><i id="tb"></i></div><div class="status-line" id="status" role="status"></div>';
       $("#mpBody").innerHTML = '<div class="field" id="field">' + S.field.map(function (id) {
         var x = cardOf(id);
-        return '<button type="button" class="fcard" data-id="' + esc(id) + '" aria-label="' + esc(x.kana + "の取り札 " + plain(x.country)) + '">' + face(x, "tori") + '<span class="mark"></span></button>';
+        return '<button type="button" class="fcard" data-id="' + esc(id) + '" aria-label="' + esc(mark(x.kana) + T("の取り札 ") + plain(x.country)) + '">' + face(x, "tori") + '<span class="mark"></span></button>';
       }).join("") + "</div>";
       $("#again").onclick = function () { speakCard(c, "yomi", $("#again")); };
       $("#field").addEventListener("click", function (e) {
         var b = e.target.closest(".fcard"); if (!b || b.classList.contains("gone")) return;
         var rr = S.round;
         if (!rr || rr.over || S.phase !== "play") return;
-        if (rr.locked.indexOf(pid) !== -1) { toast("お手つきしたので、この札はもう取れません"); return; }
+        if (rr.locked.indexOf(pid) !== -1) { toast(T("お手つきしたので、この札はもう取れません")); return; }
         send({ t: "take", id: b.getAttribute("data-id") });
       });
       $("#field").addEventListener("mouseover", function (e) {
@@ -1941,15 +2019,15 @@
         var w = r.winner && playerOf(r.winner);
         if (b) {
           b.classList.add(w ? "took-mp" : "correct"); b.style.setProperty("--pc", w ? w.color : "");
-          b.querySelector(".mark").innerHTML = "<span>" + (w ? esc(w.name) + " +1" : ruby("正解《せいかい》")) + "</span>";
+          b.querySelector(".mark").innerHTML = "<span>" + (w ? esc(w.name) + " +1" : ruby(T("正解《せいかい》"))) + "</span>";
         }
         if (st) {
           st.className = "status-line " + (w && w.pid === pid ? "good" : w ? "bad" : "");
-          st.innerHTML = w ? (w.pid === pid ? ruby("取《と》れた！ +1点《てん》") : esc(w.name) + ruby(" さんが取《と》りました")) : ruby("だれも取《と》れませんでした。正解《せいかい》は ") + esc(cardName(cardOf(r.id)));
+          st.innerHTML = w ? (w.pid === pid ? ruby(T("取《と》れた！ +1点《てん》")) : esc(w.name) + ruby(T(" さんが取《と》りました"))) : ruby(T("だれも取《と》れませんでした。正解《せいかい》は ")) + esc(cardName(cardOf(r.id)));
         }
       } else if (st) {
         st.className = "status-line " + (mine ? "bad" : "");
-        st.innerHTML = mine ? ruby("お手《て》つき！ この札《ふだ》はもう取《と》れません") : ruby("さあ、取《と》ろう！");
+        st.innerHTML = mine ? ruby(T("お手《て》つき！ この札《ふだ》はもう取《と》れません")) : ruby(T("さあ、取《と》ろう！"));
       }
     }
 
@@ -1960,7 +2038,7 @@
         if (!b || !p) return;
         b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong");
         var mk = b.querySelector(".mark");
-        mk.innerHTML = "<span>" + esc(p.name) + "<br>" + ruby("お手《て》つき") + "</span>";
+        mk.innerHTML = "<span>" + esc(p.name) + "<br>" + ruby(T("お手《て》つき")) + "</span>";
         clearTimeout(flashT[m.id]);
         flashT[m.id] = setTimeout(function () { if (!b.classList.contains("took-mp") && !b.classList.contains("correct")) { mk.innerHTML = ""; b.classList.remove("wrong"); } }, 1100);
       }
@@ -1979,7 +2057,7 @@
       var mine = ranked.filter(function (p) { return p.pid === pid; })[0];
       var winners = ranked.filter(function (p) { return p.rank === 1; });
       var iWin = mine && mine.rank === 1;
-      var title = iWin ? (winners.length > 1 ? "同点《どうてん》1位《い》！" : "あなたが1位《い》！") : esc(winners.map(function (w) { return w.name; }).join("・")) + " さんの勝《か》ち";
+      var title = iWin ? (winners.length > 1 ? T("同点《どうてん》1位《い》！") : T("あなたが1位《い》！")) : esc(winners.map(function (w) { return w.name; }).join(T("・"))) + T(" さんの勝《か》ち");
       var confetti = iWin ? '<div class="confetti" aria-hidden="true">' + Array.apply(null, Array(28)).map(function (_, i) {
         var colors = ["#cf613e", "#8797b3", "#faebce", "#3d3935", "#f8f5ef"];
         return '<i style="left:' + (i * 3.6 + Math.random() * 3) + "%;background:" + colors[i % 5] + ";animation-delay:" + (Math.random() * 1.2).toFixed(2) + "s;animation-duration:" + (2.2 + Math.random() * 1.6).toFixed(2) + 's"></i>';
@@ -1991,19 +2069,19 @@
         '<p class="result-mark" aria-hidden="true">' + (iWin ? "WIN" : "RESULT") + "</p>" +
         '<p class="big">' + (iWin ? ruby(title) : title.replace(/勝《か》ち/, "<ruby>勝<rt>か</rt></ruby>ち")) + "</p>" +
         '<ol class="mp-rank">' + ranked.map(function (p) {
-          return '<li class="' + (p.rank === 1 ? "first" : "") + (p.pid === pid ? " me" : "") + '" style="--pc:' + esc(p.color) + '"><span class="mp-place">' + (p.rank === 1 ? '<span class="crown-s">' + ICON.crown + "</span>" : p.rank + ruby("位《い》")) + "</span>" +
-            avatar(p.color) + '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? "<small>" + ruby("あなた") + "</small>" : "") + "</span>" +
-            '<span class="mp-detail">' + ruby("お手《て》つき") + " " + p.miss + '</span><b class="mp-pts">' + p.score + "<small>" + ruby("点《てん》") + "</small></b></li>";
+          return '<li class="' + (p.rank === 1 ? "first" : "") + (p.pid === pid ? " me" : "") + '" style="--pc:' + esc(p.color) + '"><span class="mp-place">' + (p.rank === 1 ? '<span class="crown-s">' + ICON.crown + "</span>" : (EN ? ordinal(p.rank) : p.rank + ruby(T("位《い》")))) + "</span>" +
+            avatar(p.color) + '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? "<small>" + ruby(T("あなた")) + "</small>" : "") + "</span>" +
+            '<span class="mp-detail">' + ruby(T("お手《て》つき")) + " " + p.miss + '</span><b class="mp-pts">' + p.score + "<small>" + ruby(T("点《てん》")) + "</small></b></li>";
         }).join("") + "</ol></div>" +
         '<div class="btn-row" style="justify-content:center">' +
-        (isHost() ? '<button type="button" class="btn btn-primary" id="mpAgain">' + ruby("同《おな》じメンバーでもう一度《いちど》") + "</button>" : '<p class="mp-wait" style="margin:0"><span class="spinner" aria-hidden="true"></span>' + ruby("ホストが次《つぎ》の対戦《たいせん》を準備《じゅんび》します") + "</p>") +
-        '<a class="btn btn-ghost" href="#/online">' + ruby("ルームを出《で》る") + "</a></div>" +
-        '<div class="review panel"><h2 class="section-title">' + ruby("ふりかえり") + '</h2><p class="lead">' + ruby("札《ふだ》を押《お》すと、文化《ぶんか》の説明《せつめい》が読《よ》めます。") + "</p>" +
-        S.players.map(function (p) { return group(tookBy[p.pid], esc(p.name) + ruby(" が取《と》った札《ふだ》")); }).join("") +
-        group(tookBy.none, ruby("だれも取《と》れなかった札《ふだ》")) + "</div></div>";
+        (isHost() ? '<button type="button" class="btn btn-primary" id="mpAgain">' + ruby(T("同《おな》じメンバーでもう一度《いちど》")) + "</button>" : '<p class="mp-wait" style="margin:0"><span class="spinner" aria-hidden="true"></span>' + ruby(T("ホストが次《つぎ》の対戦《たいせん》を準備《じゅんび》します")) + "</p>") +
+        '<a class="btn btn-ghost" href="#/online">' + ruby(T("ルームを出《で》る")) + "</a></div>" +
+        '<div class="review panel"><h2 class="section-title">' + ruby(T("ふりかえり")) + '</h2><p class="lead">' + ruby(T("札《ふだ》を押《お》すと、文化《ぶんか》の説明《せつめい》が読《よ》めます。")) + "</p>" +
+        S.players.map(function (p) { return group(tookBy[p.pid], esc(p.name) + ruby(T(" が取《と》った札《ふだ》"))); }).join("") +
+        group(tookBy.none, ruby(T("だれも取《と》れなかった札《ふだ》"))) + "</div></div>";
       function group(ids, label) {
         if (!ids || !ids.length) return "";
-        return "<h3>" + label + "（" + ids.length + "）</h3><div class=\"seen-list\">" + ids.map(function (id) { var x = cardOf(id); return '<button type="button" class="seen-item" data-id="' + esc(id) + '">' + face(x, "tori") + "<span>" + kanaTag(x) + ruby(x.country || "") + "</span></button>"; }).join("") + "</div>";
+        return "<h3>" + label + paren(ids.length) + "</h3><div class=\"seen-list\">" + ids.map(function (id) { var x = cardOf(id); return '<button type="button" class="seen-item" data-id="' + esc(id) + '">' + face(x, "tori") + "<span>" + kanaTag(x) + ruby(x.country || "") + "</span></button>"; }).join("") + "</div>";
       }
       if ($("#mpAgain")) $("#mpAgain").onclick = function () { send({ t: "lobby" }); };
       $$(".seen-item").forEach(function (b) { b.onclick = function () { showDetail(cardOf(b.getAttribute("data-id"))); }; });

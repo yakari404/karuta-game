@@ -135,3 +135,12 @@ atarimae-karuta/
 
 如果电脑里有 Node.js：`node dev-server.mjs` → 打开 http://localhost:8787（联机也能用）。
 测试：`node tests/config-check.mjs` 和 `node tests/room-test.mjs`（不需要 npm install）。
+
+## 七、英文版（右上角「English」）
+
+- 打开网站**默认是日语**；只有点右上角「English」才切换，选择会记在这台设备的浏览器里（再点「日本語」即可切回）。
+- 相关文件：
+  - `public/js/i18n-en.js`：网站界面的英文翻译（左边日语原文，右边英文；想改英文措辞只改右边）。
+  - `public/js/data-en.js`：46 组卡牌的英文内容（读句、文化说明、国家、标题、代号 A / KA / SHI…）。
+  - `public/img/en/front|back|tori/`：英文卡牌图片（138 张）。
+- 联机时，日语玩家和英语玩家可以在同一个房间一起玩（判断对错用的是同一套卡牌编号）。

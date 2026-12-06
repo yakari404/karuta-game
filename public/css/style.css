@@ -1345,3 +1345,45 @@ body:not(.is-home) .site-footer a, body:not(.is-home) .site-footer rt { color: #
 /* 画廊：額の下の題名と国名を、額の幅のまん中にそろえる（題名が額より長くても左右に同じだけはみ出す） */
 .gal-cap { text-align: center; }
 .gal-cap b, .gal-cap small { display: block; width: max-content; max-width: none; margin-left: 50%; transform: translateX(-50%); }
+
+/* ===== 言語の切り替え（右上） ===== */
+.lang-switch { display: inline-flex; border: 1px solid #3d3935; border-radius: 999px; overflow: hidden; background: #f8f5ef; flex: none; }
+.lang-switch button { font: 700 .8rem/1 var(--font); padding: 8px 12px; min-height: 34px; border: 0; background: transparent; color: #3d3935; cursor: pointer; }
+.lang-switch button + button { border-left: 1px solid #3d3935; }
+.lang-switch button[aria-pressed="true"] { background: #3d3935; color: #f8f5ef; }
+@media (hover: hover) { .lang-switch button[aria-pressed="false"]:hover { background: #faebce; } }
+.header-end:empty { display: none; }
+.header-end { display: flex; }
+@media (max-width: 959px) { .header-end { margin-left: auto; } .menu-btn { margin-left: 6px; } .lang-switch button { padding: 7px 9px; font-size: .74rem; min-height: 32px; } }
+
+/* ===== 英語のとき ===== */
+/* 札の記号（A, KA …） */
+.code-tag { font-weight: 800; letter-spacing: .02em; }
+/* 自由札のかな選び：英語は記号を大きく、ひらがなを小さく添える */
+.kana-btn .kb-code { display: block; font-weight: 800; line-height: 1.1; }
+.kana-btn .kb-kana { display: block; font-size: .62em; opacity: .7; line-height: 1.1; }
+html[lang="en"] .kana-btn { font-size: .95rem; }
+/* 英語：ふりがなが無いので行間を詰める／短いボタンは1行に収める */
+html[lang="en"] .text-block .yomi-text { line-height: 1.55; }
+html[lang="en"] .stage-yomi .line { margin: 0 .15em; }
+html[lang="en"] .opt span { white-space: nowrap; }
+@media (max-width: 599px) {
+  html[lang="en"] .opt-even .opt span { font-size: .88rem; padding-left: 4px; padding-right: 4px; }
+  html[lang="en"] .gal-pill { white-space: nowrap; font-size: .8rem; padding-left: 6px; padding-right: 6px; }
+}
+@media (max-width: 389px) {
+  html[lang="en"] .gal-modes { gap: 6px; }
+  html[lang="en"] .gal-pill { flex: 1 1 auto; font-size: .76rem; padding-left: 5px; padding-right: 5px; }
+}
+@media (max-width: 339px) { html[lang="en"] .gal-pill { font-size: .7rem; padding-left: 3px; padding-right: 3px; } html[lang="en"] .gal-modes { gap: 4px; } }
+@media (max-width: 359px) { html[lang="en"] .opt-even .opt span { font-size: .78rem; padding-left: 2px; padding-right: 2px; } }
+
+/* ===== 画廊：iPhone・iPad でも額が壁に掛かって見えるように =====
+   透視の計算は app.js で額ごとに行う（.gal-scene の perspective は値を読むためだけに残す）。
+   入れ子の 3D（preserve-3d）をやめ、額の回転の中心を「額の中心＝回廊の基準点」にそろえる。 */
+.gal-world { transform-style: flat; }
+.gal-frame { transform-style: flat; transform-origin: 50% calc(var(--fh, 300px) * .5); }
+/* 額（z-index で前後を決めている）が、矢印・題名・モードのボタンより上に来ないように */
+.gal-scene { z-index: 0; }
+.gal-nav, .gal-title, .gal-modes, .gal-meta { z-index: 3; }
+@media (hover: hover) { .gal-arrow:hover { background: #3d3935; border-color: #3d3935; color: #f8f5ef; } } /* 赤い壁の上で見えなくならないよう、深炭棕に */
