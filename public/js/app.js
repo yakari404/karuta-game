@@ -48,13 +48,13 @@
     speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
     /* 性別のわからないシンプルな人 */
     person: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21.5c.6-4.6 4-7.3 8.2-7.3s7.6 2.7 8.2 7.3z" fill="currentColor"/></svg>',
-    robot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2v3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="2.6" r="1.6" fill="currentColor"/><rect x="4.5" y="6.5" width="15" height="12.5" rx="3.5" fill="currentColor"/><rect x="2.2" y="10.5" width="2.3" height="5" rx="1" fill="currentColor"/><rect x="19.5" y="10.5" width="2.3" height="5" rx="1" fill="currentColor"/><circle cx="9.2" cy="12.2" r="1.8" fill="#fff"/><circle cx="14.8" cy="12.2" r="1.8" fill="#fff"/><rect x="9" y="15.4" width="6" height="1.6" rx=".8" fill="#fff"/><path d="M7 21.8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    robot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2v3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="2.6" r="1.6" fill="currentColor"/><rect x="4.5" y="6.5" width="15" height="12.5" rx="3.5" fill="currentColor"/><rect x="2.2" y="10.5" width="2.3" height="5" rx="1" fill="currentColor"/><rect x="19.5" y="10.5" width="2.3" height="5" rx="1" fill="currentColor"/><circle cx="9.2" cy="12.2" r="1.8" fill="#f8f5ef"/><circle cx="14.8" cy="12.2" r="1.8" fill="#f8f5ef"/><rect x="9" y="15.4" width="6" height="1.6" rx=".8" fill="#f8f5ef"/><path d="M7 21.8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20l4-4 4 4M7 9h6M7 12h4"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 7l3 3"/></svg>',
     cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="12" height="16" rx="2"/><path d="M5.5 6.5L4 7v12.5A1.5 1.5 0 0 0 5.5 21H15"/></svg>',
     users: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8" r="3.3" fill="currentColor"/><path d="M2 19.5c.5-3.6 3.2-5.7 6.5-5.7s6 2.1 6.5 5.7z" fill="currentColor"/><circle cx="16.5" cy="9" r="2.8" fill="currentColor" opacity=".7"/><path d="M15.6 14.3c3.4-.6 6 1.3 6.4 4.7h-5" fill="currentColor" opacity=".7"/></svg>',
     bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.5.4.8 1 .8 1.7V16h6v-.1c0-.6.3-1.2.8-1.6A6.5 6.5 0 0 0 12 2.5z"/></svg>',
-    crown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5l4.6 3.8L12 5l4.4 7.3L21 8.5 19.3 19H4.7z" fill="#e9b53f" stroke="#5b4a40" stroke-width="1.4" stroke-linejoin="round"/><circle cx="3" cy="8" r="1.6" fill="#e9b53f" stroke="#5b4a40" stroke-width="1.2"/><circle cx="21" cy="8" r="1.6" fill="#e9b53f" stroke="#5b4a40" stroke-width="1.2"/><circle cx="12" cy="4.5" r="1.6" fill="#e9b53f" stroke="#5b4a40" stroke-width="1.2"/></svg>',
+    crown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5l4.6 3.8L12 5l4.4 7.3L21 8.5 19.3 19H4.7z" fill="#faebce" stroke="#3d3935" stroke-width="1.4" stroke-linejoin="round"/><circle cx="3" cy="8" r="1.6" fill="#faebce" stroke="#3d3935" stroke-width="1.2"/><circle cx="21" cy="8" r="1.6" fill="#faebce" stroke="#3d3935" stroke-width="1.2"/><circle cx="12" cy="4.5" r="1.6" fill="#faebce" stroke="#3d3935" stroke-width="1.2"/></svg>',
     image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>',
     download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
     upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9M7 13.5l5-5 5 5M5 4h14"/></svg>',
@@ -226,6 +226,7 @@
     document.body.style.overflow = "hidden";
     onModalClose = opts.onClose || null;
     var box = $(".modal-box", modal); box.scrollTop = 0;
+    box.classList.toggle("is-letter", !!opts.letter);   /* 説明は牛皮紙の手紙の見た目 */
     setTimeout(function () { $(".modal-close", modal).focus(); }, 30);
   }
   function closeModal() {
@@ -254,8 +255,8 @@
       "<figure>" + face(c, "yomiBack") + "<figcaption>読み札（読み句）</figcaption></figure>" +
       "<figure>" + face(c, "tori") + "<figcaption>取り札</figcaption></figure>" +
       "</div><div>" +
-      '<h2 id="modalTitle">' + kanaTag(c) + ruby(c.title) + "</h2>" +
-      (c.country ? '<p class="country">' + ruby(c.country) + "</p>" : "") +
+      '<h2 id="modalTitle">' + kanaTag(c) + ruby(c.title) +
+      (c.country ? '<span class="title-country">' + ruby(c.country) + "</span>" : "") + "</h2>" +
       (c.type === "special" ? '<p class="notice">特別札：取り合いをせず、みんなで話し合う札です。</p>' : "") +
       (c.type === "free" ? '<p class="notice">自由札：書いた人の言葉のまま表示します。</p>' : "") +
       '<div class="text-block"><div class="label"><span>読み札</span>' + speakBtn("読み札を読み上げる", 'data-speak="yomi"') + "</div>" +
@@ -263,7 +264,7 @@
       '<div class="text-block tori" style="margin-top:12px"><div class="label"><span>取り札（説明）</span>' + speakBtn("説明文を読み上げる", 'data-speak="text"') + "</div>" +
       '<p class="long-text">' + ruby(c.text) + "</p></div>" +
       "</div></div>";
-    openModal(html);
+    openModal(html, { letter: true });
     $$("[data-speak]", modalBody).forEach(function (b) {
       b.addEventListener("click", function () { speakCard(c, b.getAttribute("data-speak"), b); });
     });
@@ -283,6 +284,56 @@
   }
 
   /* ---------------- 遊び方（説明） ---------------- */
+  /* 遊び方の文章を、読みやすい形にならべ直す（文章そのものは変えない）
+     ・最初の段落 → 大きめの「ひとことで言うと」
+     ・番号つきの手順 → 赤い丸数字の手順
+     ・見出し＋説明 → 1つずつの小さなカード
+     ・キーボードの表 → キーの形のリスト */
+  function helpHTML(key) {
+    var box = document.createElement("div");
+    box.innerHTML = HELP[key].html;
+    var out = document.createElement("div"); out.className = "hl";
+    var cards = document.createElement("div"); cards.className = "hl-cards";
+    var card = null;
+    Array.prototype.slice.call(box.childNodes).forEach(function (n) {
+      var tag = n.nodeName;
+      if (tag === "H3") {
+        card = document.createElement("section"); card.className = "hl-card"; card.appendChild(n); cards.appendChild(card); return;
+      }
+      if (card) {
+        if (tag === "TABLE" && !/キーボード/.test(card.textContent)) {
+          /* キーボード以外の表（選択肢の説明など）：同じ大きさのラベル＋その下に説明 */
+          var ol2 = document.createElement("ul"); ol2.className = "hl-opts";
+          Array.prototype.slice.call(n.querySelectorAll("tr")).forEach(function (tr) {
+            var li = document.createElement("li");
+            li.innerHTML = '<span class="hl-tag">' + tr.querySelector("th").innerHTML + "</span><span>" + tr.querySelector("td").innerHTML + "</span>";
+            ol2.appendChild(li);
+          });
+          card.appendChild(ol2); card.classList.add("hl-wide"); return;
+        }
+        if (tag === "TABLE") {
+          var ul = document.createElement("ul"); ul.className = "hl-keys";
+          Array.prototype.slice.call(n.querySelectorAll("tr")).forEach(function (tr) {
+            var li = document.createElement("li");
+            li.innerHTML = tr.querySelector("th").innerHTML.split(" / ").map(function (k) { return "<kbd>" + k + "</kbd>"; }).join('<span class="hl-or">/</span>') +
+              "<span>" + tr.querySelector("td").innerHTML + "</span>";
+            ul.appendChild(li);
+          });
+          card.appendChild(ul); card.classList.add("hl-wide"); return;
+        }
+        card.appendChild(n); return;
+      }
+      if (tag === "P") { n.className = "hl-lead"; out.appendChild(n); return; }
+      if (tag === "OL") { n.className = "hl-steps"; out.appendChild(n); return; }
+      if (tag === "UL") { n.className = "hl-list"; out.appendChild(n); return; }
+      out.appendChild(n);
+    });
+    /* カードの数で列を決める（左右対称に）：3枚までは1行、4枚は2×2、5枚以上は3列 */
+    var n = cards.querySelectorAll(".hl-card:not(.hl-wide)").length;
+    cards.setAttribute("data-cols", n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
+    if (cards.childNodes.length) out.appendChild(cards);
+    return out.outerHTML;
+  }
   var HELP = {
     basic: { name: "基本", html:
       "<h3>カルタの札</h3><ul>" +
@@ -340,11 +391,11 @@
     var tabs = Object.keys(HELP).map(function (k) {
       return '<button type="button" class="chip" data-tab="' + k + '" aria-pressed="' + (k === tab) + '">' + HELP[k].name + "</button>";
     }).join("");
-    openModal('<div class="help"><h2 id="modalTitle">遊び方</h2><div class="help-tabs">' + tabs + '</div><div id="helpBody">' + HELP[tab].html + "</div></div>");
+    openModal('<div class="help"><h2 id="modalTitle">遊び方</h2><div class="help-tabs">' + tabs + '</div><div id="helpBody">' + helpHTML(tab) + "</div></div>", { letter: true });
     $$("[data-tab]", modalBody).forEach(function (b) {
       b.addEventListener("click", function () {
         $$("[data-tab]", modalBody).forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
-        $("#helpBody", modalBody).innerHTML = HELP[b.getAttribute("data-tab")].html;
+        $("#helpBody", modalBody).innerHTML = helpHTML(b.getAttribute("data-tab"));
       });
     });
   }
@@ -402,11 +453,11 @@
      ホーム：3Dギャラリー（読み札の絵が両側の壁に並ぶ回廊）
      ========================================================= */
   var MODES = [
-    { href: "#/present", color: "var(--red)", title: "授業《じゅぎょう》モード", tag: "自由札《じゆうふだ》使用可《しようか》・授業向《じゅぎょうむ》け",
+    { href: "#/present", color: "#3d3935", title: "授業《じゅぎょう》モード", tag: "自由札《じゆうふだ》使用可《しようか》・授業向《じゅぎょうむ》け",
       text: "読《よ》み札《ふだ》を見《み》て、どこの国《くに》の文化《ぶんか》なのか、どのような背景《はいけい》があるのかをみんなで考《かんが》えよう。取《と》り札《ふだ》をめくって答《こた》え合《あ》わせ！" },
-    { href: "#/cpu", color: "var(--blue)", title: "ロボット対戦《たいせん》", tag: "1人《ひとり》プレイ",
+    { href: "#/cpu", color: "#3d3935", title: "ロボット対戦《たいせん》", tag: "1人《ひとり》プレイ",
       text: "コンピューターと札《ふだ》を取《と》り合《あ》い、より多《おお》くの札《ふだ》を獲得《かくとく》しよう！" },
-    { href: "#/online", color: "var(--green)", title: "みんなで対戦《たいせん》", tag: "2〜6人《にん》プレイ・自由札《じゆうふだ》使用可《しようか》",
+    { href: "#/online", color: "#3d3935", title: "みんなで対戦《たいせん》", tag: "2〜6人《にん》プレイ・自由札《じゆうふだ》使用可《しようか》",
       text: "招待《しょうたい》リンクを共有《きょうゆう》して、みんなでカルタ対戦《たいせん》を楽《たの》しもう！自分《じぶん》たちで作《つく》った札《ふだ》でも遊《あそ》べるよ。" }
   ];
 
@@ -418,7 +469,8 @@
     main.innerHTML =
       '<section class="gal" id="gal" aria-label="カルタのギャラリー">' +
       '<div class="gal-bg" aria-hidden="true"><i class="arch a1"></i><i class="arch a2"></i><i class="arch a3"></i></div>' +
-      '<div class="gal-scene" id="scene"><div class="gal-world" id="world">' +
+      '<div class="gal-scene" id="scene"><canvas class="gal-room" id="room" aria-hidden="true"></canvas><div class="gal-world" id="world">' +
+
       cards.map(function (c, i) {
         return '<button type="button" class="gal-frame" data-i="' + i + '" aria-label="' + esc(cardName(c)) + '：くわしく見る">' +
           '<span class="gal-pic">' + face(c, "yomi") + "</span>" +
@@ -436,13 +488,34 @@
       '<h1 class="gal-h1">WORLD<br>KARUTA</h1>' +
       '<a class="gal-howto" href="#/howto">' + ruby("遊《あそ》び方《かた》") + ' <span aria-hidden="true">→</span></a></div>' +
       '<div class="gal-modes" role="group" aria-label="遊ぶモード">' + MODES.map(function (m, i) {
-        return '<div class="gal-mode" style="--mc:' + m.color + '"><div class="gal-tip" id="tip' + i + '" role="tooltip"><p>' + ruby(m.text) + '</p><span class="mode-tag" style="--mc:' + m.color + '">' + ruby(m.tag) + "</span></div>" +
+        return '<div class="gal-mode" style="--mc:' + m.color + ";--mt:" + (m.ink || "#f8f5ef") + '"><div class="gal-tip" id="tip' + i + '" role="tooltip"><p>' + ruby(m.text) + '</p><span class="mode-tag" style="--mc:' + m.color + '">' + ruby(m.tag) + "</span></div>" +
           '<a class="gal-pill" href="' + m.href + '" aria-describedby="tip' + i + '"><span>' + ruby(m.title) + "</span></a></div>";
       }).join("") + "</div>" +
       "</div></section>";
 
     var gal = $("#gal"), scene = $("#scene"), world = $("#world");
     var frames = $$(".gal-frame", world);
+    /* 回廊の壁・床・天井は canvas 1枚に描く（3D の板をたくさん並べるより、スマホでもずっと軽い）。
+       額は 3D の要素のまま。どちらも同じ透視の計算なので、額は壁にぴったり重なる */
+    var room = $("#room"), rc = room.getContext("2d");
+    /* 回廊の色：壁＝陶紅 #CF613E、床＝霧青 #8797B3、天井＝暖瓷白 #F8F5EF、奥のかすみ＝暖米 #FAEBCE */
+    var HAZE = [250, 235, 206];
+    var COL = { l: [207, 97, 62], r: [207, 97, 62], f: [135, 151, 179], c: [248, 245, 239] };
+    var SKIRT = [164, 87, 62];   /* 幅木：陶紅 7 ＋ 深炭茶 3 */
+    function hazeAt(d) { return d <= 0 ? 1 : Math.max(0, Math.min(1, 1 - (d - 900) / 4800)); }
+    function rgb(c, f, add) {
+      add = add || 0;
+      return "rgb(" + c.map(function (v, i) { return Math.max(0, Math.min(255, Math.round(HAZE[i] + (v - HAZE[i]) * f + add * f))); }).join(",") + ")";
+    }
+    /* 札の絵：遠いものは近づいてから読み込む（Safari は 3D の中の loading=lazy をうまく判断できないので自分で決める）。
+       読み込むまでは紙の色を見せる（茶色い板に見えないように） */
+    var pics = frames.map(function (f) { return f.querySelector(".kcard img"); });
+    pics.forEach(function (img) {
+      if (!img) return;
+      var box = img.parentNode;
+      function ok() { box.classList.add("ld"); }
+      if (img.complete && img.naturalWidth) ok(); else img.addEventListener("load", ok);
+    });
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var GAP = 560, D0 = 0, NEAR = 230;          /* 札の間隔・最初の札までの距離・止まるときの距離 */
     var cam = 0, target = 0, raf = 0, idle = 0, vel = 0, dims = {}, dead = false;
@@ -451,42 +524,116 @@
     function measure() {
       var w = scene.clientWidth, h = scene.clientHeight;
       var narrow = w < 700;
+      /* X = 回廊の半分の幅、FH = 額の高さ、K = 回廊の曲がり具合 */
       dims = { w: w, h: h,
-        X: narrow ? Math.max(124, w * 0.33) : Math.max(280, Math.min(w * 0.36, 720)),
-        FH: narrow ? Math.max(180, Math.min(h * 0.42, w * 0.68)) : Math.max(220, Math.min(h * 0.52, w * 0.34, 600)),
-        K: narrow ? 0.00011 : 0.00007 };
+        X: narrow ? Math.max(150, w * 0.42) : Math.max(300, Math.min(w * 0.36, 720)),
+        FH: narrow ? Math.max(200, Math.min(h * 0.42, w * 0.78)) : Math.max(h < 560 ? 130 : 220, Math.min(h * 0.5, w * 0.32, 580)),
+        K: narrow ? 0.00014 : 0.00009 };
       world.style.setProperty("--fh", dims.FH + "px");
+      /* 近くの額の説明の文字が、下の「WORLD KARUTA」に重ならないように、額の大きさをおさえる */
+      var tt = $(".gal-title", gal);
+      if (tt) {
+        var cs0 = getComputedStyle(scene), P0 = parseFloat(cs0.perspective) || 900, oy0 = parseFloat(cs0.perspectiveOrigin.split(" ")[1]);
+        var room0 = tt.getBoundingClientRect().top - scene.getBoundingClientRect().top - 14;
+        var k0 = P0 / (P0 + NEAR - dims.FH * 0.36);          /* いちばん手前の額の端の拡大率 */
+        var maxFH = ((room0 - oy0) / k0 - (world.offsetTop - oy0)) / 0.8;  /* 額＋説明の文字 ≒ 額の高さの 0.8 倍（中心から下） */
+        if (maxFH > 80 && dims.FH > maxFH) { dims.FH = maxFH; world.style.setProperty("--fh", dims.FH + "px"); }
+      }
+      /* 壁：額の上に高く、下は床まで */
+      dims.top = -dims.FH * 1.3; dims.floor = dims.FH * 0.78;
+      dims.tilt = 0;                              /* 額は壁にぴったり（壁は canvas なので、めりこみの心配がない） */
+      /* canvas の大きさと、CSS の透視（perspective）の値を読む */
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      room.width = Math.round(w * dpr); room.height = Math.round(h * dpr);
+      rc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      rc.lineWidth = 1; rc.lineJoin = "miter"; rc.miterLimit = 2;
+      var cs = getComputedStyle(scene);
+      dims.P = parseFloat(cs.perspective) || 900;
+      var po = cs.perspectiveOrigin.split(" ");
+      dims.ox = parseFloat(po[0]); dims.oy = parseFloat(po[1]);
+      dims.wx = world.offsetLeft; dims.wy = world.offsetTop;
     }
+    /* 回廊の形：奥へ行くほど右へゆるく曲がる。d = カメラからの奥行き */
+    function bendAt(d) { d = Math.max(0, d); return dims.K * d * d; }
+    function turnAt(d) { return Math.atan(2 * dims.K * Math.max(0, d)) * 180 / Math.PI; }
+    /* 3D の点 → 画面の点（CSS の perspective と同じ計算） */
+    function proj(x, y, d) {
+      var k = dims.P / (dims.P + d);
+      return [dims.ox + (dims.wx + x - dims.ox) * k, dims.oy + (dims.wy + y - dims.oy) * k];
+    }
+    function quad(a, b, c, e, fill) {
+      rc.fillStyle = fill; rc.strokeStyle = fill; rc.beginPath();
+      rc.moveTo(a[0], a[1]); rc.lineTo(b[0], b[1]); rc.lineTo(c[0], c[1]); rc.lineTo(e[0], e[1]); rc.closePath(); rc.fill();
+    }
+    function drawRoom() {
+      var W = dims.w, H = dims.h;
+      rc.fillStyle = rgb(HAZE, 0); rc.fillRect(0, 0, W, H);
+      /* 手前（カメラの少し後ろ）から奥へ、細い帯に分けて、奥から手前へ描く */
+      var ds = [], d = -dims.P * 0.7;
+      while (d < 6300) { ds.push(d); d += 30 + Math.max(0, d) * 0.045; }
+      ds.push(6300);
+      for (var i = ds.length - 2; i >= 0; i--) {
+        var d0 = ds[i], d1 = ds[i + 1];
+        var d1x = d1 + Math.max(3, (d1 - d0) * 0.35);   /* 奥の帯に少し重ねて描く（奥→手前の順なので、つなぎ目が見えない） */
+        var b0 = bendAt(d0), b1 = bendAt(d1x), X = dims.X;
+        var f0 = hazeAt(d0), f1 = hazeAt(d1), fm = (f0 + f1) / 2;
+        var lt0 = proj(-X + b0, dims.top, d0), lt1 = proj(-X + b1, dims.top, d1x);
+        var lb0 = proj(-X + b0, dims.floor, d0), lb1 = proj(-X + b1, dims.floor, d1x);
+        var rt0 = proj(X + b0, dims.top, d0), rt1 = proj(X + b1, dims.top, d1x);
+        var rb0 = proj(X + b0, dims.floor, d0), rb1 = proj(X + b1, dims.floor, d1x);
+        /* 色：帯の手前の端から奥の端へ、なめらかにかすみの色へ（帯ごとの段差＝縦じまが出ない） */
+        function along(p0, p1, c) {
+          var g = rc.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+          g.addColorStop(0, rgb(c, f0)); g.addColorStop(1, rgb(c, f1)); return g;
+        }
+        quad(lt0, lt1, rt1, rt0, along([(lt0[0] + rt0[0]) / 2, lt0[1]], [(lt1[0] + rt1[0]) / 2, lt1[1]], COL.c));
+        quad(lb0, lb1, rb1, rb0, along([(lb0[0] + rb0[0]) / 2, lb0[1]], [(lb1[0] + rb1[0]) / 2, lb1[1]], COL.f));
+        var sk = dims.floor - (dims.floor - dims.top) * 0.045;
+        var ls0 = proj(-X + b0, sk, d0), ls1 = proj(-X + b1, sk, d1x), rs0 = proj(X + b0, sk, d0), rs1 = proj(X + b1, sk, d1x);
+        quad(lt0, lt1, ls1, ls0, along([lt0[0], (lt0[1] + ls0[1]) / 2], [lt1[0], (lt1[1] + ls1[1]) / 2], COL.l));
+        quad(rt0, rt1, rs1, rs0, along([rt0[0], (rt0[1] + rs0[1]) / 2], [rt1[0], (rt1[1] + rs1[1]) / 2], COL.r));
+        quad(ls0, ls1, lb1, lb0, along(ls0, ls1, SKIRT));
+        quad(rs0, rs1, rb1, rb0, along(rs0, rs1, SKIRT));
+      }
+    }
+    function fogAt(d) { return d < 0 ? Math.max(0, 1 + d / 260) : Math.max(0, Math.min(1, 1 - (d - 2400) / 3800)); }
     function place() {
       frames.forEach(function (el, i) {
         var s = D0 + NEAR + i * GAP;            /* 回廊の中での位置 */
         var d = s - cam;                        /* カメラからの奥行き */
-        if (d < -260 || d > 7200) { el.style.visibility = "hidden"; return; }
+        if (d < -260 || d > 6300) { el.style.visibility = "hidden"; return; }
+        if (d < 3400 && pics[i] && pics[i].loading === "lazy") pics[i].loading = "eager";
         var side = i % 2 === 0 ? -1 : 1;
-        var bend = dims.K * Math.max(0, d) * Math.max(0, d);   /* 奥へ行くほど右へ曲がる回廊 */
-        var turn = Math.atan(2 * dims.K * Math.max(0, d)) * 180 / Math.PI;
-        var x = side * dims.X + bend;
-        var ang = side * -58 - turn * 0.8;      /* 壁に沿いつつ、少しこちらを向く */
-        var fog = Math.max(0, Math.min(1, 1 - (d - 2600) / 4200));
+        var turn = turnAt(d);
+        /* 壁の面と同じ向き（左の壁は右を向き、右の壁は左を向く）。壁から少しだけ手前に浮かせる */
+        var ang = (side < 0 ? 90 - turn : -90 - turn) + side * dims.tilt;
+        /* 額を少しこちらへ向けたぶん、壁にめりこまないように内側へずらす */
+        var inset = 2;                          /* 壁の面から 2px だけ手前（ほぼ壁と同じ面） */
+        var x = side * (dims.X - inset) + bendAt(d);
         el.style.visibility = "visible";
-        el.style.opacity = d < 0 ? Math.max(0, 1 + d / 260) : fog;
+        el.style.opacity = fogAt(d).toFixed(3);
         el.style.transform = "translate3d(" + x.toFixed(1) + "px," + (-dims.FH * 0.02).toFixed(1) + "px," + (-d).toFixed(1) + "px) rotateY(" + ang.toFixed(2) + "deg)";
-        el.style.zIndex = String(10000 - Math.round(d));
+        el.style.zIndex = String(10000 - Math.round(d));   /* 近い額ほど上（Safari の 3D の重なり順の補助） */
       });
-      world.style.transform = "rotateY(" + Math.max(-3, Math.min(3, vel * -0.08)).toFixed(2) + "deg)";
+      drawRoom();
+
       var n = Math.max(0, Math.min(slots - 1, Math.round(cam / GAP)));
       $("#galCount").textContent = String(n + 1).padStart(2, "0") + " / " + String(slots).padStart(2, "0");
     }
-    function loop() {
+    var lastT = 0;
+    function loop(t) {
       raf = 0;
       if (dead) return;
       var prev = cam;
-      cam += (target - cam) * (reduce ? 1 : 0.11);
+      /* 経過時間で進める（画面が重くてコマ数が少ない端末でも、同じ時間で着く） */
+      var dt = lastT ? Math.min(100, t - lastT) : 16;
+      lastT = t;
+      cam += (target - cam) * (reduce ? 1 : 1 - Math.pow(0.89, dt / 16.7));
       if (Math.abs(target - cam) < 0.4) cam = target;
       vel = cam - prev;
       place();
       if (cam !== target) raf = requestAnimationFrame(loop);
-      else vel = 0, place();
+      else { vel = 0; lastT = 0; place(); }
     }
     function go(t, snap) {
       target = Math.max(0, Math.min(maxCam, t));
@@ -547,6 +694,7 @@
       var f = e.target.closest(".gal-frame"); if (f) go(stopOf(+f.getAttribute("data-i")), false);
     });
 
+    pics.slice(0, 8).forEach(function (img) { if (img) img.loading = "eager"; });
     var ro = new ResizeObserver(function () { measure(); place(); });
     ro.observe(scene);
     measure(); place();
@@ -569,14 +717,14 @@
       '<div class="gd-small"><figure>' + face(c, "yomiBack") + "<figcaption>" + ruby("読《よ》み札《ふだ》（裏《うら》）") + "</figcaption></figure>" +
       "<figure>" + face(c, "tori") + "<figcaption>" + ruby("取《と》り札《ふだ》") + "</figcaption></figure></div></div>" +
       '<div class="gd-info"><p class="gd-no">' + String(i + 1).padStart(2, "0") + " / " + String(cards.length).padStart(2, "0") + (c.type === "free" ? ' <span class="badge" style="background:var(--gold)">' + ruby("自由札《じゆうふだ》") + "</span>" : "") + (c.type === "special" ? ' <span class="badge" style="background:var(--gold)">' + ruby("特別札《とくべつふだ》") + "</span>" : "") + "</p>" +
-      '<h2 id="modalTitle" class="gd-title">' + kanaTag(c) + ruby(c.title) + "</h2>" +
-      (c.country ? '<p class="gd-country">' + ruby(c.country) + "</p>" : "") +
+      '<h2 id="modalTitle" class="gd-title">' + kanaTag(c) + ruby(c.title) +
+      (c.country ? '<span class="title-country">' + ruby(c.country) + "</span>" : "") + "</h2>" +
       '<div class="text-block"><div class="label"><span>' + ruby("読《よ》み札《ふだ》") + "</span>" + speakBtn("読み札を読み上げる", 'data-speak="yomi"') + '</div><div class="yomi-text">' + lines(c.yomi) + "</div></div>" +
       '<div class="text-block tori"><div class="label"><span>' + ruby("説明《せつめい》") + "</span>" + speakBtn("説明文を読み上げる", 'data-speak="text"') + '</div><p class="long-text">' + ruby(c.text) + "</p></div>" +
       '<div class="gd-step"><button type="button" class="btn btn-sm" id="gdPrev"' + (i === 0 ? " disabled" : "") + ">← " + ruby("前《まえ》の札《ふだ》") + '</button><button type="button" class="btn btn-sm" id="gdNext"' + (i === cards.length - 1 ? " disabled" : "") + ">" + ruby("次《つぎ》の札《ふだ》") + " →</button></div>" +
       '<div class="gd-links"><a class="btn btn-blue" href="#/cards">' + ic("cards") + ruby("札《ふだ》一覧《いちらん》へ") + '</a><button type="button" class="btn btn-primary" id="gdHome">' + ruby("ホームに戻《もど》る") + "</button></div>" +
       "</div></div>";
-    openModal(html);
+    openModal(html, { letter: true });
     $(".modal-box", modal).classList.add("gd-box");
     $$("[data-speak]", modalBody).forEach(function (b) { b.onclick = function () { speakCard(c, b.getAttribute("data-speak"), b); }; });
     $("#gdHome").onclick = function () { closeModal(); };
@@ -593,13 +741,13 @@
       ? '<iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(vid) + '?playsinline=1&rel=0" title="遊び方動画" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>'
       : '<div class="video-placeholder"><div class="play" aria-hidden="true">▶</div><b>' + ruby("遊《あそ》び方《かた》動画《どうが》は準備中《じゅんびちゅう》です") + "</b></div>";
     var tabs = Object.keys(HELP);
-    main.innerHTML = '<h1 class="page-title">' + ruby("遊《あそ》び方《かた》") + "</h1>" +
+    main.innerHTML = '<div class="howto-wrap"><h1 class="page-title">' + ruby("遊《あそ》び方《かた》") + "</h1>" +
       '<section class="section video-wrap" style="margin-top:12px"><div class="video-frame">' + video + "</div></section>" +
-      '<section class="panel help"><div class="help-tabs" role="group">' + tabs.map(function (k, n) { return '<button type="button" class="chip" data-ht="' + k + '" aria-pressed="' + (n === 0) + '">' + HELP[k].name + "</button>"; }).join("") +
-      '</div><div id="howBody">' + HELP[tabs[0]].html + "</div></section>" +
-      '<div class="btn-row" style="margin-top:18px"><a class="btn btn-primary" href="#/">' + ruby("ホームに戻《もど》る") + "</a></div>";
+      '<section class="panel help letter"><div class="help-tabs" role="group">' + tabs.map(function (k, n) { return '<button type="button" class="chip" data-ht="' + k + '" aria-pressed="' + (n === 0) + '">' + HELP[k].name + "</button>"; }).join("") +
+      '</div><div id="howBody">' + helpHTML(tabs[0]) + "</div></section>" +
+      '<div class="btn-row" style="margin-top:18px"><a class="btn btn-primary" href="#/">' + ruby("ホームに戻《もど》る") + "</a></div></div>";
     $$("[data-ht]").forEach(function (b) {
-      b.onclick = function () { $$("[data-ht]").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); $("#howBody").innerHTML = HELP[b.getAttribute("data-ht")].html; };
+      b.onclick = function () { $$("[data-ht]").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); $("#howBody").innerHTML = helpHTML(b.getAttribute("data-ht")); };
     });
   }
 
@@ -882,8 +1030,8 @@
         pageHead("ロボット対戦《たいせん》", "cpu") +
         '<p class="lead">' + ruby("ロボットが読《よ》み上《あ》げる札《ふだ》に合《あ》う取《と》り札《ふだ》を、ロボットより早《はや》く取《と》ろう！ 通常札《つうじょうふだ》だけを使《つか》います。") + "</p>" +
         '<form class="panel form" id="cf">' +
-        "<fieldset><legend>" + ruby("札《ふだ》の数《かず》") + '</legend><div class="opt-row opt-even">' +
-        r("count", "10", "10枚《まい》", "") + r("count", "20", "20枚《まい》", "") + r("count", "44", "全部《ぜんぶ》", "44枚《まい》") + "</div></fieldset>" +
+        "<fieldset><legend>" + ruby("札《ふだ》の数《かず》") + '</legend><div class="opt-row opt-even opt-even4">' +
+        r("count", "10", "10枚《まい》", "") + r("count", "20", "20枚《まい》", "") + r("count", "30", "30枚《まい》", "") + r("count", "44", "全部《ぜんぶ》", "44枚《まい》") + "</div></fieldset>" +
         "<fieldset><legend>" + ruby("ロボットの強《つよ》さ") + '</legend><div class="opt-row">' +
         r("level", "easy", "かんたん", "") + r("level", "normal", "ふつう", "") + r("level", "hard", "むずかしい", "") + "</div></fieldset>" +
 
@@ -1082,7 +1230,7 @@
       var tookBot = S.order.filter(function (x) { return S.took[x.id] === "cpu"; }).length;
       var crown = '<span class="crown" aria-hidden="true">' + ICON.crown + "</span>";
       var confetti = res === "win" ? '<div class="confetti" aria-hidden="true">' + Array.apply(null, Array(28)).map(function (_, i) {
-        var colors = ["#d47a5a", "#8193b4", "#e4bc72", "#8fae8f", "#fff"];
+        var colors = ["#cf613e", "#8797b3", "#faebce", "#3d3935", "#f8f5ef"];
         return '<i style="left:' + (i * 3.6 + Math.random() * 3) + "%;background:" + colors[i % 5] + ";animation-delay:" + (Math.random() * 1.2).toFixed(2) + "s;animation-duration:" + (2.2 + Math.random() * 1.6).toFixed(2) + 's"></i>';
       }).join("") + "</div>" : "";
       var missBy = {};
@@ -1397,7 +1545,7 @@
       }
       function draw() {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.fillStyle = "#fffaf0"; ctx.fillRect(0, 0, VW, VH);
+        ctx.fillStyle = "#f8f5ef"; ctx.fillRect(0, 0, VW, VH);
         ctx.drawImage(src, ox, oy, iw() * sc(), ih() * sc());
       }
       function setZoom(z, cx, cy) {
@@ -1452,7 +1600,7 @@
       $("#cok").onclick = function () {
         var out = document.createElement("canvas"); out.width = OUT_W; out.height = OUT_H;
         var k = OUT_W / VW, o = out.getContext("2d");
-        o.fillStyle = "#fffaf0"; o.fillRect(0, 0, OUT_W, OUT_H);
+        o.fillStyle = "#f8f5ef"; o.fillRect(0, 0, OUT_W, OUT_H);
         o.imageSmoothingQuality = "high";
         o.drawImage(src, ox * k, oy * k, iw() * sc() * k, ih() * sc() * k);
         var url; try { url = out.toDataURL("image/jpeg", 0.82); } catch (e) { url = null; }
@@ -1833,7 +1981,7 @@
       var iWin = mine && mine.rank === 1;
       var title = iWin ? (winners.length > 1 ? "同点《どうてん》1位《い》！" : "あなたが1位《い》！") : esc(winners.map(function (w) { return w.name; }).join("・")) + " さんの勝《か》ち";
       var confetti = iWin ? '<div class="confetti" aria-hidden="true">' + Array.apply(null, Array(28)).map(function (_, i) {
-        var colors = ["#d47a5a", "#8193b4", "#e4bc72", "#8fae8f", "#fff"];
+        var colors = ["#cf613e", "#8797b3", "#faebce", "#3d3935", "#f8f5ef"];
         return '<i style="left:' + (i * 3.6 + Math.random() * 3) + "%;background:" + colors[i % 5] + ";animation-delay:" + (Math.random() * 1.2).toFixed(2) + "s;animation-duration:" + (2.2 + Math.random() * 1.6).toFixed(2) + 's"></i>';
       }).join("") + "</div>" : "";
       var tookBy = {};

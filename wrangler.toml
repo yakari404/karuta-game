@@ -5,9 +5,9 @@
 # Workers Free プランだけで動きます（有料機能は使っていません）。
 # ─────────────────────────────────────────────
 
-# Worker の名前（＝公開アドレス https://atarimae-karuta.<アカウント名>.workers.dev ）
+# Worker の名前（＝公開アドレス https://karuta.oneyen.workers.dev ）
 # Cloudflare の画面で入れる「プロジェクト名 / Worker 名」と同じにしてください。
-name = "atarimae-karuta"
+name = "karuta"
 main = "worker/index.js"
 compatibility_date = "2025-04-01"
 

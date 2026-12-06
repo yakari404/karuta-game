@@ -28,7 +28,7 @@ atarimae-karuta/
 │   └─ room-core.js        ← 联机房间的全部规则（抢牌判定、得分、进度、自由札）
 ├─ tests/                  ← 自动测试（不会被公开）
 ├─ .github/workflows/test.yml  ← GitHub 上传后自动跑测试
-├─ wrangler.toml           ← Cloudflare 设置（Worker 名、静态资源、Durable Object）
+├─ wrangler.toml           ← Cloudflare 设置（Worker 名 karuta、静态资源、Durable Object）
 ├─ package.json
 ├─ .gitignore
 └─ dev-server.mjs          ← 本地预览用（部署不需要）
@@ -72,7 +72,7 @@ atarimae-karuta/
 
 | 设置项 | 填写内容 |
 |---|---|
-| Project name（Worker 名） | `atarimae-karuta`（**必须**和 wrangler.toml 里的 name 一致） |
+| Project name（Worker 名） | `karuta`（**必须**和 wrangler.toml 里的 name 一致） |
 | Production branch（生产分支） | `main` |
 | Root directory（根目录） | 留空（就是 `/`） |
 | Build command（构建命令） | **留空** |
@@ -82,7 +82,7 @@ atarimae-karuta/
 | API token | 选择让 Cloudflare 自动创建（默认） |
 
 5. 点「**Deploy**」（部署）。第一次大约需要 1〜3 分钟。
-6. 完成后会显示网址：`https://atarimae-karuta.<你的账号名>.workers.dev`。
+6. 完成后会显示网址：`https://karuta.oneyen.workers.dev`。
 
 ### 3. 建议的设置
 
@@ -135,4 +135,3 @@ atarimae-karuta/
 
 如果电脑里有 Node.js：`node dev-server.mjs` → 打开 http://localhost:8787（联机也能用）。
 测试：`node tests/config-check.mjs` 和 `node tests/room-test.mjs`（不需要 npm install）。
-Update deployment

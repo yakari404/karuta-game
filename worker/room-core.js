@@ -17,7 +17,7 @@ const NEXT_AFTER_TAKE = 2800;
 const NEXT_AFTER_TIMEOUT = 3200;
 const LOBBY_GRACE_MS = 20000;   // 待合室で接続が切れた人の席を残しておく時間
 const EMPTY_ROOM_MS = 30 * 60 * 1000; // 全員いなくなったルームを片づけるまでの時間
-const COLORS = ["#7fa37f", "#d47a5a", "#7d8fb2", "#d9ae5e", "#a88bb6", "#6fa9a2"];
+const COLORS = ["#cf613e", "#8797b3", "#3d3935", "#e0a07f", "#5f6879", "#b8a58e"]; // 陶紅・霧青・深炭茶と、その間の色（陶紅＋暖米、霧青＋深炭茶、暖米＋深炭茶）
 const NORMAL_IDS = Array.from({ length: 44 }, (_, i) => String(i + 1).padStart(2, "0"));
 const SPECIAL_IDS = ["45", "46"];
 export const MAX_IMAGE_CHARS = 450000;
