@@ -135,3 +135,4 @@ atarimae-karuta/
 
 如果电脑里有 Node.js：`node dev-server.mjs` → 打开 http://localhost:8787（联机也能用）。
 测试：`node tests/config-check.mjs` 和 `node tests/room-test.mjs`（不需要 npm install）。
+Update deployment
