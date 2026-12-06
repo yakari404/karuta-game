@@ -5,21 +5,24 @@
 (function () {
   "use strict";
 
-  /* ---------------- 言語（日本語 / English） ----------------
-     はじめは日本語。右上で English を選んだ人だけ英語になる（選んだ言語はこの端末に記憶）。
-     T("日本語の文") → 英語のときは js/i18n-en.js の訳、日本語のときはそのまま */
-  var LANG = (function () { try { return localStorage.getItem("karuta-lang") === "en" ? "en" : "ja"; } catch (e) { return "ja"; } })();
-  var EN = LANG === "en";
-  var EN_TEXT = window.KARUTA_EN || {};
+  /* ---------------- 言語（日本語 / English / 中文） ----------------
+     はじめは日本語。右上で English・中文 を選んだ人だけその言語になる（選んだ言語はこの端末に記憶）。
+     T("日本語の文") → 英語は js/i18n-en.js、中国語は js/i18n-zh.js の訳、日本語のときはそのまま */
+  var LANG = (function () { try { var l = localStorage.getItem("karuta-lang"); return l === "en" || l === "zh" ? l : "ja"; } catch (e) { return "ja"; } })();
+  var EN = LANG === "en";                 /* 英語だけの書き方（空白・順位の 1st など） */
+  var ZH = LANG === "zh";                 /* 中国語だけの書き方 */
+  var INTL = LANG !== "ja";               /* 日本語以外：札は角标（A, KA …）で示し、その言語の札の画像と文を使う */
+  var L_TEXT = (EN ? window.KARUTA_EN : ZH ? window.KARUTA_ZH : null) || {};
+  var L_CARDS = (EN ? window.KARUTA_CARDS_EN : ZH ? window.KARUTA_CARDS_ZH : null) || {};
   var MISSING = {};
   function T(s) {
-    if (!EN) return s;
-    var v = EN_TEXT[s];
+    if (!INTL) return s;
+    var v = L_TEXT[s];
     if (v == null) { MISSING[s] = 1; return s; }
     return v;
   }
   window.__karutaMissing = MISSING;
-  document.documentElement.lang = EN ? "en" : "ja";
+  document.documentElement.lang = EN ? "en" : ZH ? "zh-CN" : "ja";
 
   /* ---------------- 小さな道具 ---------------- */
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -40,7 +43,7 @@
   }
   /* 読み上げ用：漢字を読みに置き換える（読み間違い防止） */
   function speechText(s) {
-    return String(s || "").replace(RE_BAR, "$2").replace(RE_KANJI, "$2").replace(/\//g, EN ? " " : "、");
+    return String(s || "").replace(RE_BAR, "$2").replace(RE_KANJI, "$2").replace(/\//g, EN ? " " : ZH ? "，" : "、");
   }
   /* 振り仮名なしの文字 */
   function plain(s) { return String(s || "").replace(/《[^》]*》/g, "").replace(/｜/g, "").replace(/\//g, " "); }
@@ -173,15 +176,17 @@
   })();
   function code(kana) { return CODE[kana] || kana || ""; }
   /* 札に表示する記号：日本語＝ひらがな、英語＝英字の記号 */
-  function mark(kana) { return EN ? code(kana) : kana; }
+  function mark(kana) { return INTL ? code(kana) : kana; }
   /* かっこ：日本語は（ ）、英語は ( ) */
   /* 英語の順位：1st, 2nd, 3rd … */
   function ordinal(n) { var v = n % 100; return n + (v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
   function paren(x) { return EN ? " (" + x + ")" : "（" + x + "）"; }
+  /* 中国語の順位：第 2 名 */
+  function rankText(n) { return EN ? ordinal(n) : ZH ? "第 " + n + " 名" : n + ruby(T("位《い》")); }
 
   /* 英語のときは、英語版の札の文（題名・国名・読み句・説明）に差しかえる。札の番号とひらがな（判定に使う）は同じ */
   var BASE = (window.KARUTA_CARDS || []).map(function (c) {
-    var e = EN && window.KARUTA_CARDS_EN && window.KARUTA_CARDS_EN[c.id];
+    var e = INTL && L_CARDS[c.id];
     return e ? Object.assign({}, c, { country: e.country, title: e.title, yomi: e.yomi, text: e.text, code: e.code }) : c;
   });
   var FREE_KEY = "karuta-free-v1";
@@ -200,18 +205,18 @@
   function pageHead(title, help) {
     return '<div class="page-head"><h1 class="page-title">' + ruby(title) + '</h1><button type="button" class="btn btn-sm help-btn" data-help="' + help + '">？ ' + ruby(T("遊《あそ》び方《かた》")) + "</button></div>";
   }
-  function cardName(c) { return EN ? code(c.kana) + " · " + plain(c.title) : "「" + c.kana + "」" + plain(c.title); }
-  function kanaTag(c) { return EN ? '<span class="code-tag">' + esc(code(c.kana)) + "</span> · " : "「" + esc(c.kana) + "」"; }
+  function cardName(c) { return INTL ? code(c.kana) + " · " + plain(c.title) : "「" + c.kana + "」" + plain(c.title); }
+  function kanaTag(c) { return INTL ? '<span class="code-tag">' + esc(code(c.kana)) + "</span> · " : "「" + esc(c.kana) + "」"; }
 
   var FACE_LABEL = { yomi: T("読み札"), yomiBack: T("読み札（裏）"), tori: T("取り札") };
   /* which: yomi（絵） / yomiBack（読み句） / tori（取り札） / back（取り札の裏） */
   function face(c, which) {
     if (which === "back") return T('<div class="kcard"><img src="img/tori-back.webp" alt="取り札の裏" loading="lazy" decoding="async"></div>');
-    var alt = EN ? FACE_LABEL[which] + " (" + code(c.kana) + " · " + plain(c.title) + ")" : c.kana + "の" + FACE_LABEL[which] + "（" + plain(c.title) + "）";
+    var alt = INTL ? FACE_LABEL[which] + paren(code(c.kana) + " · " + plain(c.title)) : c.kana + "の" + FACE_LABEL[which] + "（" + plain(c.title) + "）";
     if (c.type !== "free") {
       /* 画像は面ごとのフォルダに分けてある（GitHub のブラウザ画面から100枚ずつ上げられるように） */
       var dir = which === "yomi" ? "front" : which === "yomiBack" ? "back" : "tori";
-      if (EN) dir = "en/" + dir;   /* 英語版の札の画像 */
+      if (INTL) dir = LANG + "/" + dir;   /* 英語版・中国語版の札の画像（img/en/…、img/zh/…） */
       return '<div class="kcard"><img src="img/' + dir + "/" + c.id + '.webp" alt="' + esc(alt) + '" loading="lazy" decoding="async"></div>';
     }
     var lang = c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "";
@@ -255,7 +260,9 @@
     /* 英語：読み句のあとに札の記号を読む（英語版の札の遊び方どおり） */
     var say = speechText(src);
     if (EN && part !== "text" && c.kana) say += " … " + code(c.kana) + ".";
-    return TTS.speak(say, { btn: btn, lang: c.type === "free" ? c.lang : EN ? "en-US" : "ja-JP" });
+    /* 中国語：短韵句のあとに角标を読む。英字は 1 文字ずつ読ませる（KA → K A） */
+    if (ZH && part !== "text" && c.kana) say += "……角标，" + code(c.kana).split("").join(" ") + "。";
+    return TTS.speak(say, { btn: btn, lang: c.type === "free" ? c.lang : EN ? "en-US" : ZH ? "zh-CN" : "ja-JP" });
   }
 
   /* ---------------- モーダル ---------------- */
@@ -343,7 +350,7 @@
         card = document.createElement("section"); card.className = "hl-card"; card.appendChild(n); cards.appendChild(card); return;
       }
       if (card) {
-        if (tag === "TABLE" && !/キーボード|Keyboard/.test(card.textContent)) {
+        if (tag === "TABLE" && !/キーボード|Keyboard|键盘/.test(card.textContent)) {
           /* キーボード以外の表（選択肢の説明など）：同じ大きさのラベル＋その下に説明 */
           var ol2 = document.createElement("ul"); ol2.className = "hl-opts";
           Array.prototype.slice.call(n.querySelectorAll("tr")).forEach(function (tr) {
@@ -500,6 +507,18 @@
     };
   });
   /* ページの固定の部分（メニュー・下の帯など）を英語に */
+  if (ZH) {
+    var NAV_ZH = { "#/about": "关于", "#/cards": "全部卡牌", "#/free": "制作自由牌", "#/howto": "玩法说明",
+      "#/present": "课堂模式", "#/cpu": "对战机器人", "#/online": "大家一起玩" };
+    $$(".site-nav a").forEach(function (a) { var t = NAV_ZH[a.getAttribute("href")]; if (t) a.innerHTML = '<ruby>' + t + '<rt aria-hidden="true">&nbsp;</rt></ruby>'; });
+    $("#siteNav").setAttribute("aria-label", "主菜单");
+    $(".logo").setAttribute("aria-label", "Atarimae — 日常文化歌牌 — 首页");
+    $(".skip").textContent = "跳到正文";
+    var ftz = $(".site-footer p"); if (ftz) ftz.textContent = "日常文化歌牌 — 发现世界文化的歌牌游戏";
+    $(".modal-close").setAttribute("aria-label", "关闭");
+    var mdz = document.querySelector('meta[name="description"]');
+    if (mdz) mdz.setAttribute("content", "日常文化歌牌：边玩边认识世界各地的文化。可以朗读卡牌，有课堂模式、对战机器人、在线大家一起玩，还能制作自己的自由牌。");
+  }
   if (EN) {
     var NAV_EN = { "#/about": "About", "#/cards": "All Cards", "#/free": "Make a Free Card", "#/howto": "How to Play",
       "#/present": "Classroom Mode", "#/cpu": "vs. Robot", "#/online": "Play Together" };
@@ -1361,7 +1380,7 @@
      ========================================================= */
   var GOJUON = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん".split("");
   var DAKUON = "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ".split("");
-  var LANGS = [["ja-JP", EN ? "Japanese (日本語)" : "日本語"], ["en-US", "English"], ["zh-CN", EN ? "Chinese (中文)" : "中文"], ["ko-KR", EN ? "Korean (한국어)" : "한국어"], ["", T("その他（端末の設定）")]];
+  var LANGS = [["ja-JP", EN ? "Japanese (日本語)" : ZH ? "日语（日本語）" : "日本語"], ["en-US", ZH ? "英语（English）" : "English"], ["zh-CN", EN ? "Chinese (中文)" : "中文"], ["ko-KR", EN ? "Korean (한국어)" : ZH ? "韩语（한국어）" : "한국어"], ["", T("その他（端末の設定）")]];
 
   function viewFree() {
     document.title = T("自由札をつくる｜当たり前カルタ");
@@ -1390,7 +1409,7 @@
 
     function edit(slot) {
       var raw = freeRaw();
-      var cur = raw.filter(function (f) { return f && f.slot === slot; })[0] || { slot: slot, kana: "", country: "", title: "", yomi: "", text: "", lang: "ja-JP", image: "" };
+      var cur = raw.filter(function (f) { return f && f.slot === slot; })[0] || { slot: slot, kana: "", country: "", title: "", yomi: "", text: "", lang: EN ? "en-US" : ZH ? "zh-CN" : "ja-JP", image: "" };   /* 新しい自由札の朗読の言語：画面の言語に合わせる */
       var d = JSON.parse(JSON.stringify(cur));
       var used = {}; raw.forEach(function (f) { if (f && f.slot !== slot && f.kana) used[f.kana] = f.slot; });
       var yl = String(d.yomi || "").split("/");
@@ -1430,7 +1449,7 @@
         $$("[data-kt]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-kt") === kanaTab); });
         $("#kg").innerHTML = set.map(function (k) {
           var u = used[k];
-          return '<button type="button" class="kana-btn" data-k="' + k + '" aria-pressed="' + (d.kana === k) + '"' + (u ? " disabled aria-label=\"" + mark(k) + T("（自由札") + u + T("で使用中）\"") : "") + ">" + (EN ? '<span class="kb-code">' + code(k) + '</span><span class="kb-kana" lang="ja">' + k + "</span>" : k) + "</button>";
+          return '<button type="button" class="kana-btn" data-k="' + k + '" aria-pressed="' + (d.kana === k) + '"' + (u ? " disabled aria-label=\"" + mark(k) + T("（自由札") + u + T("で使用中）\"") : "") + ">" + (INTL ? '<span class="kb-code">' + code(k) + '</span><span class="kb-kana" lang="ja">' + k + "</span>" : k) + "</button>";
         }).join("");
       }
       function collect() {
@@ -1835,6 +1854,8 @@
         /* サーバーからの知らせは日本語。英語のときは、知らせの種類（code）に合わせた英語にする */
         if (EN) m.msg = ({ bad: "Please enter your name.", playing: "A game is in progress in this room. Please wait until it ends.",
           full: "This room is full (up to 6 players).", kicked: "You were removed from the room.", few: "You need at least 2 players to start." })[m.code] || m.msg;
+        if (ZH) m.msg = ({ bad: "请输入名字。", playing: "这个房间正在游戏中，请等这一局结束。",
+          full: "这个房间已满（最多 6 人）。", kicked: "你已被移出房间。", few: "至少需要 2 人才能开始。" })[m.code] || m.msg;
         if (m.code === "few" || m.code === "bad") { toast(m.msg, 3600); return; }
         alive = false; try { ws.close(); } catch (e) {}
         main.innerHTML = '<div class="setup">' + pageHead(T("みんなで対戦《たいせん》"), "online") + '<div class="panel"><p class="notice">' + esc(m.msg) + '</p><div class="btn-row"><a class="btn btn-primary" href="#/online">' + ruby(T("もどる")) + "</a></div></div></div>";
@@ -1892,6 +1913,7 @@
       }
       var used = (S.freeUsed || []).map(cardOf);
       var skipped = (S.freeSkipped || []).map(function (k) { var o = playerOf(k.owner), b = playerOf(k.by); return EN ? esc(code(k.kana)) + " · " + esc(o ? o.name : "") + " (same code as " + esc(b ? b.name : "") + "’s card)"
+          : ZH ? esc(code(k.kana)) + " · " + esc(o ? o.name : "") + "（与 " + esc(b ? b.name : "") + T("さんの札と重なりました）")
           : "「" + esc(k.kana) + "」" + esc(o ? o.name : "") + "（" + esc(b ? b.name : "") + T("さんの札と重なりました）"); });
       var dis = host ? "" : " disabled";
       var onlineN = S.players.filter(function (p) { return p.online; }).length;
@@ -2069,7 +2091,7 @@
         '<p class="result-mark" aria-hidden="true">' + (iWin ? "WIN" : "RESULT") + "</p>" +
         '<p class="big">' + (iWin ? ruby(title) : title.replace(/勝《か》ち/, "<ruby>勝<rt>か</rt></ruby>ち")) + "</p>" +
         '<ol class="mp-rank">' + ranked.map(function (p) {
-          return '<li class="' + (p.rank === 1 ? "first" : "") + (p.pid === pid ? " me" : "") + '" style="--pc:' + esc(p.color) + '"><span class="mp-place">' + (p.rank === 1 ? '<span class="crown-s">' + ICON.crown + "</span>" : (EN ? ordinal(p.rank) : p.rank + ruby(T("位《い》")))) + "</span>" +
+          return '<li class="' + (p.rank === 1 ? "first" : "") + (p.pid === pid ? " me" : "") + '" style="--pc:' + esc(p.color) + '"><span class="mp-place">' + (p.rank === 1 ? '<span class="crown-s">' + ICON.crown + "</span>" : rankText(p.rank)) + "</span>" +
             avatar(p.color) + '<span class="mp-name">' + esc(p.name) + (p.pid === pid ? "<small>" + ruby(T("あなた")) + "</small>" : "") + "</span>" +
             '<span class="mp-detail">' + ruby(T("お手《て》つき")) + " " + p.miss + '</span><b class="mp-pts">' + p.score + "<small>" + ruby(T("点《てん》")) + "</small></b></li>";
         }).join("") + "</ol></div>" +

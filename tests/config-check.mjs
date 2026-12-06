@@ -70,7 +70,22 @@ ok(!/localhost|127\.0\.0\.1/.test(read("public/js/app.js") + html), "本番の�
   for (const id of ids) for (const d of ["front", "back", "tori"]) if (!exists("public/img/en/" + d + "/" + id + ".webp")) missImg.push(d + "/" + id);
   ok(!missImg.length, "英語の札の画像 138 枚がある" + (missImg.length ? " 不足: " + missImg.slice(0, 5).join(",") : ""));
   ok(Object.keys(ctx.window.KARUTA_EN || {}).length > 300, "画面の英訳（i18n-en.js）が読み込める");
-  ok(/localStorage\.getItem\("karuta-lang"\) === "en" \? "en" : "ja"/.test(read("public/js/app.js")), "最初に開いたときは日本語（英語は選んだときだけ）");
+  ok(/l === "en" \|\| l === "zh" \? l : "ja"/.test(read("public/js/app.js")), "最初に開いたときは日本語（英語・中国語は選んだときだけ）");
+}
+
+// 中国語（簡体字）版：札 46 組の中文・中国語の札の画像・画面の訳がそろっている
+{
+  const w = {};
+  new Function("window", read("public/js/data-zh.js") + "\n" + read("public/js/i18n-zh.js") + "\n" + read("public/js/data-en.js"))(w);
+  const Z = w.KARUTA_CARDS_ZH || {}, ids = Object.keys(Z);
+  ok(ids.length === 46 && ids.every((id) => Z[id].code && Z[id].title && Z[id].yomi && Z[id].text), "中国語の札の文（data-zh.js）46 組がそろっている");
+  ok(ids.every((id) => w.KARUTA_CARDS_EN[id] && w.KARUTA_CARDS_EN[id].code === Z[id].code), "中国語の角标が英語版の記号と同じ");
+  const miss = [];
+  for (const id of ids) for (const d of ["front", "back", "tori"]) if (!exists("public/img/zh/" + d + "/" + id + ".webp")) miss.push(d + "/" + id);
+  ok(!miss.length, "中国語の札の画像 138 枚がある" + (miss.length ? " 不足: " + miss.slice(0, 5).join(",") : ""));
+  const en = {}; new Function("window", read("public/js/i18n-en.js"))(en);
+  const ek = Object.keys(en.KARUTA_EN), zk = Object.keys(w.KARUTA_ZH || {});
+  ok(zk.length === ek.length && ek.every((k) => k in w.KARUTA_ZH), "画面の中国語訳（i18n-zh.js）が英語訳と同じ項目数");
 }
 
 console.log("\n合計 " + n + " 項目 すべて成功");

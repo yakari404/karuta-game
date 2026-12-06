@@ -1387,3 +1387,21 @@ html[lang="en"] .opt span { white-space: nowrap; }
 .gal-scene { z-index: 0; }
 .gal-nav, .gal-title, .gal-modes, .gal-meta { z-index: 3; }
 @media (hover: hover) { .gal-arrow:hover { background: #3d3935; border-color: #3d3935; color: #f8f5ef; } } /* 赤い壁の上で見えなくならないよう、深炭棕に */
+
+/* ===== 中国語（简体中文）のとき ===== */
+/* 簡体字の字形がそろうように、中国語のフォントを先に使う */
+html[lang="zh-CN"] { --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif; }
+html[lang="zh-CN"] body { font-family: var(--font); }
+/* 短韵句は 1 行ずつ（詩のように） */
+html[lang="zh-CN"] .text-block .yomi-text .line { display: block; }
+html[lang="zh-CN"] .text-block .yomi-text { line-height: 1.8; }
+html[lang="zh-CN"] .stage-yomi .line { margin: 0 .3em; }
+/* 角标の選び方：英字を大きく、ひらがなを小さく（英語と同じ） */
+html[lang="zh-CN"] .kana-btn { font-size: .95rem; }
+html[lang="zh-CN"] .opt span { white-space: nowrap; }
+/* 右上の言語ボタンが 3 つになったので、せまい画面では少し小さく */
+@media (max-width: 419px) { .lang-switch button { padding: 7px 7px; font-size: .7rem; } }
+@media (max-width: 349px) { .lang-switch button { padding: 6px 5px; font-size: .66rem; } .logo { font-size: 1.2rem; } }
+/* 中国語の短韵句：どの画面でも行と行の間をあける（2 行がつながって見えないように） */
+html[lang="zh-CN"] .line { display: inline-block; margin: 0 .35em; }
+html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
