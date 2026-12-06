@@ -1405,3 +1405,19 @@ html[lang="zh-CN"] .opt span { white-space: nowrap; }
 /* 中国語の短韵句：どの画面でも行と行の間をあける（2 行がつながって見えないように） */
 html[lang="zh-CN"] .line { display: inline-block; margin: 0 .35em; }
 html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
+
+/* ===== 手機のメニュー：いまのページの項目が「赤い帯だけ」に見える問題 =====
+   背景が陶紅（上の .site-nav a[aria-current] の設定）なのに、文字も陶紅だったため文字が消えていた。
+   電脳版と同じく「陶紅の背景＋暖瓷白の文字」にする */
+@media (max-width: 959px) {
+  .site-nav a[aria-current="page"] { background: var(--red); color: #f8f5ef; border-radius: 10px; border-bottom-color: transparent; }
+  .site-nav a[aria-current="page"] rt { color: #f8f5ef; }
+}
+
+/* ===== 「特別札／讨论牌」「自由札」の小さな札の種類ラベル =====
+   背景が暖米色（--gold）で文字が白だったため読めなかった → 陶紅の背景＋暖瓷白の文字に */
+.badge[style*="var(--gold)"] { background: var(--red) !important; color: #f8f5ef; }
+.badge[style*="var(--gold)"] rt { color: #f8f5ef; }
+
+/* ===== 信封下面的红色圆形（封蝋）をすべて消す ===== */
+.modal-box.is-letter::after, .letter::after { content: none !important; display: none !important; }

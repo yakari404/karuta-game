@@ -103,21 +103,30 @@
     load();
     if (ok && "onvoiceschanged" in synth) synth.onvoiceschanged = load;
 
+    /* 使いたい声（上ほど優先）。iPhone・Mac・Windows・Android（Chrome）の標準の声 */
     var PREF = {
-      "ja": ["Kyoko", "O-Ren", "Nanami", "Google 日本語", "Haruka", "Ayumi", "Otoya"],
-      "en": ["Samantha", "Google US English", "Aria", "Jenny", "Daniel"],
-      "zh": ["Tingting", "Ting-Ting", "Google 普通话", "Xiaoxiao", "Huihui", "Meijia"],
+      "ja": ["Kyoko", "O-Ren", "Nanami", "Google 日本語", "Haruka", "Ayumi", "Otoya", "Hattori"],
+      "en": ["Samantha", "Ava", "Allison", "Susan", "Zoe", "Nicky", "Alex", "Evan", "Tom", "Google US English", "Aria", "Jenny", "Guy", "Zira", "David", "Daniel", "Karen", "Moira"],
+      "zh": ["Tingting", "Ting-Ting", "Lili", "Lilian", "Shasha", "Yu-shu", "Lanlan", "Google 普通话", "Xiaoxiao", "Yunxi", "Huihui", "Kangkang", "Yaoyao"],
       "ko": ["Yuna", "Google 한국의", "SunHi", "Heami"]
     };
+    /* iPhone・Mac に入っている「おもしろ声」（ロボット声・歌う声など）。札の朗読には使わない */
+    var NOVELTY = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Junior|Organ|Pipe Organ|Princess|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Kathy|Agnes|Bruce|Vicki|Victoria|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i;
+    function norm(l) { return String(l || "").replace("_", "-").toLowerCase(); }
     function pick(lang) {
       if (!voices.length) load();
-      var base = (lang || "ja").slice(0, 2);
-      var list = voices.filter(function (v) { return (v.lang || "").replace("_", "-").toLowerCase().indexOf(base) === 0; });
+      var want = norm(lang || "ja-JP"), base = want.slice(0, 2);
+      var all = voices.filter(function (v) { return norm(v.lang).indexOf(base) === 0 && !NOVELTY.test(v.name); });
+      /* 中国語は普通話（zh-CN）の声だけ。広東語（zh-HK）・台湾（zh-TW）の声で簡体字を読ませない */
+      var exact = all.filter(function (v) { return norm(v.lang) === want; });
+      if (base === "zh") all = exact.length ? exact : all.filter(function (v) { return !/zh-(hk|tw|mo)|yue/.test(norm(v.lang)); });
+      var list = exact.length ? exact : all;
       var pref = PREF[base] || [];
       for (var i = 0; i < pref.length; i++) {
         for (var j = 0; j < list.length; j++) if (list[j].name.indexOf(pref[i]) !== -1) return list[j];
       }
-      return list[0] || null;
+      /* 好みの声がないとき：端末のその言語の既定の声 → 端末内の声 → 最初の声 */
+      return list.filter(function (v) { return v.default; })[0] || list.filter(function (v) { return v.localService; })[0] || list[0] || null;
     }
     function estimate(text) { return 1200 + text.length * (/[\u3040-\u9fff]/.test(text) ? 210 : 85); }
     function stop() {
@@ -259,7 +268,8 @@
     var src = part === "text" ? c.text : c.yomi;
     /* 英語：読み句のあとに札の記号を読む（英語版の札の遊び方どおり） */
     var say = speechText(src);
-    if (EN && part !== "text" && c.kana) say += " … " + code(c.kana) + ".";
+    /* 英語：読み句のあとに札の記号を 1 文字ずつ読む（SHI を「シャイ」のように英単語として読まないように） */
+    if (EN && part !== "text" && c.kana) say += " … Code " + code(c.kana).split("").join(" ") + ".";
     /* 中国語：短韵句のあとに角标を読む。英字は 1 文字ずつ読ませる（KA → K A） */
     if (ZH && part !== "text" && c.kana) say += "……角标，" + code(c.kana).split("").join(" ") + "。";
     return TTS.speak(say, { btn: btn, lang: c.type === "free" ? c.lang : EN ? "en-US" : ZH ? "zh-CN" : "ja-JP" });
@@ -509,7 +519,7 @@
   /* ページの固定の部分（メニュー・下の帯など）を英語に */
   if (ZH) {
     var NAV_ZH = { "#/about": "关于", "#/cards": "全部卡牌", "#/free": "制作自由牌", "#/howto": "玩法说明",
-      "#/present": "课堂模式", "#/cpu": "对战机器人", "#/online": "大家一起玩" };
+      "#/present": "课堂模式", "#/cpu": "人机对战", "#/online": "好友对战" };
     $$(".site-nav a").forEach(function (a) { var t = NAV_ZH[a.getAttribute("href")]; if (t) a.innerHTML = '<ruby>' + t + '<rt aria-hidden="true">&nbsp;</rt></ruby>'; });
     $("#siteNav").setAttribute("aria-label", "主菜单");
     $(".logo").setAttribute("aria-label", "Atarimae — 日常文化歌牌 — 首页");
@@ -517,7 +527,7 @@
     var ftz = $(".site-footer p"); if (ftz) ftz.textContent = "日常文化歌牌 — 发现世界文化的歌牌游戏";
     $(".modal-close").setAttribute("aria-label", "关闭");
     var mdz = document.querySelector('meta[name="description"]');
-    if (mdz) mdz.setAttribute("content", "日常文化歌牌：边玩边认识世界各地的文化。可以朗读卡牌，有课堂模式、对战机器人、在线大家一起玩，还能制作自己的自由牌。");
+    if (mdz) mdz.setAttribute("content", "日常文化歌牌：边玩边认识世界各地的文化。可以朗读卡牌，有课堂模式、人机对战、在线好友对战，还能制作自己的自由牌。");
   }
   if (EN) {
     var NAV_EN = { "#/about": "About", "#/cards": "All Cards", "#/free": "Make a Free Card", "#/howto": "How to Play",
