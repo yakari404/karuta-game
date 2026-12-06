@@ -1,0 +1,63 @@
+/*
+ * 公開前のチェック（Node.js だけで実行。npm install 不要）
+ *   node tests/config-check.mjs
+ * wrangler.toml・Worker の入口・public フォルダ・画像・JS の文法などを確かめる
+ */
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+const exists = (p) => fs.existsSync(path.join(ROOT, p));
+let n = 0;
+function ok(c, label) { if (!c) { console.error("  ✘ " + label); process.exit(1); } n++; console.log("  ✔ " + label); }
+
+const toml = read("wrangler.toml");
+const get = (k) => (toml.match(new RegExp("^" + k + '\\s*=\\s*"([^"]*)"', "m")) || [])[1];
+ok(get("name") === "karuta", "Worker 名は karuta（今の公開アドレス karuta.oneyen.workers.dev と同じ）");
+ok(get("main") === "worker/index.js" && exists("worker/index.js"), "Worker の入口 worker/index.js がある");
+ok(/\[assets\][^\[]*directory\s*=\s*"\.\/public"/.test(toml) && exists("public/index.html"), "静的アセットは public フォルダ（index.html あり）");
+ok(/\[\[durable_objects\.bindings\]\][^\[]*name\s*=\s*"ROOMS"[^\[]*class_name\s*=\s*"KarutaRoom"/.test(toml), "Durable Object の設定（ROOMS → KarutaRoom）");
+ok(/new_sqlite_classes\s*=\s*\["KarutaRoom"\]/.test(toml), "無料プランで使える SQLite 版 Durable Object");
+ok(!/new_classes\s*=/.test(toml), "有料の旧形式（new_classes）は使っていない");
+ok(/^compatibility_date\s*=\s*"\d{4}-\d{2}-\d{2}"/m.test(toml), "compatibility_date が書いてある");
+
+const idx = read("worker/index.js");
+ok(/export class KarutaRoom/.test(idx) && /export default/.test(idx), "Worker が KarutaRoom と fetch を公開している");
+ok(/acceptWebSocket/.test(idx) && /webSocketMessage/.test(idx) && /alarm\(\)/.test(idx), "WebSocket Hibernation API と Alarm を使っている");
+
+const pkg = JSON.parse(read("package.json"));
+ok(pkg.devDependencies && pkg.devDependencies.wrangler, "package.json に wrangler がある");
+
+const gi = read(".gitignore");
+ok(/node_modules/.test(gi) && /\.dev\.vars/.test(gi) && /\.env/.test(gi), ".gitignore で node_modules・秘密のファイルを除外");
+ok(!exists("public/node_modules") && !fs.readdirSync(path.join(ROOT, "public")).some((f) => /wrangler|\.env|dev-server|\.dev\.vars/.test(f)), "public の中に設定や秘密のファイルがない");
+
+// JS の文法チェック
+new vm.Script(read("public/js/app.js"), { filename: "app.js" });
+new vm.Script(read("public/js/data.js"), { filename: "data.js" });
+ok(true, "public/js の文法エラーなし");
+await import(path.join(ROOT, "worker/room-core.js"));
+ok(true, "worker/room-core.js を読み込める");
+
+// 札のデータと画像
+const ctx = { window: {} }; vm.runInNewContext(read("public/js/data.js"), ctx);
+const cards = ctx.window.KARUTA_CARDS;
+ok(Array.isArray(cards) && cards.length === 46, "札のデータが46組");
+const missing = [];
+for (const c of cards) for (const d of ["front", "back", "tori"]) if (!exists("public/img/" + d + "/" + c.id + ".webp")) missing.push(d + "/" + c.id);
+for (const f of ["tori-back", "free-yomi", "free-yomi-back", "free-tori", "free-badge-red", "free-badge-blue"]) if (!exists("public/img/" + f + ".webp")) missing.push(f);
+ok(!missing.length, "札の画像 138枚＋自由札の部品 6枚がそろっている" + (missing.length ? " 不足: " + missing.join(",") : ""));
+
+// HTML/CSS/JS の中の相対パスが全部あるか
+const refs = new Set();
+const html = read("public/index.html"), css = read("public/css/style.css");
+for (const m of html.matchAll(/(?:src|href)="(?!https?:|#|mailto:|data:)([^"]+)"/g)) refs.add(m[1]);
+for (const m of css.matchAll(/url\((?!data:|https?:)\.\.\/([^)]+)\)/g)) refs.add(m[1]);
+const bad = [...refs].filter((r) => !exists("public/" + r.split(/[?#]/)[0]));
+ok(!bad.length, "index.html・style.css が読むファイルが全部ある" + (bad.length ? " 不足: " + bad.join(",") : ""));
+ok(!/localhost|127\.0\.0\.1/.test(read("public/js/app.js") + html), "本番のページが localhost に依存していない");
+
+console.log("\n合計 " + n + " 項目 すべて成功");
