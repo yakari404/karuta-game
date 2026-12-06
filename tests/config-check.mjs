@@ -16,7 +16,7 @@ function ok(c, label) { if (!c) { console.error("  ✘ " + label); process.exit(
 
 const toml = read("wrangler.toml");
 const get = (k) => (toml.match(new RegExp("^" + k + '\\s*=\\s*"([^"]*)"', "m")) || [])[1];
-ok(get("name") === "atarimae-karuta", "Worker 名は atarimae-karuta");
+ok(get("name") === "karuta", "Worker 名は karuta（今の公開アドレス karuta.oneyen.workers.dev と同じ）");
 ok(get("main") === "worker/index.js" && exists("worker/index.js"), "Worker の入口 worker/index.js がある");
 ok(/\[assets\][^\[]*directory\s*=\s*"\.\/public"/.test(toml) && exists("public/index.html"), "静的アセットは public フォルダ（index.html あり）");
 ok(/\[\[durable_objects\.bindings\]\][^\[]*name\s*=\s*"ROOMS"[^\[]*class_name\s*=\s*"KarutaRoom"/.test(toml), "Durable Object の設定（ROOMS → KarutaRoom）");
