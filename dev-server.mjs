@@ -10,14 +10,21 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { RoomCore, newRoomCode, validCode } from "./worker/room-core.js";
+import { MEDIA, serveMedia } from "./worker/media.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const PORT = Number(process.env.PORT) || 8787;
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
 const rooms = new Map();
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
+  if (MEDIA.test(url.pathname)) {   /* 動画：本番と同じ部分読み込み（Range）の答え方 */
+    const r = await serveMedia(new Request("http://x" + req.url, { method: req.method, headers: req.headers }),
+      async (p) => { try { return new Response(fs.readFileSync(path.join(ROOT, p))); } catch (e) { return new Response("", { status: 404 }); } });
+    res.writeHead(r.status, Object.fromEntries(r.headers));
+    return res.end(r.body ? Buffer.from(await r.arrayBuffer()) : undefined);
+  }
   if (url.pathname === "/api/new") {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
     return res.end(JSON.stringify({ code: newRoomCode() }));

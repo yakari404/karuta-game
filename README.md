@@ -149,3 +149,16 @@ atarimae-karuta/
   - `public/js/data-zh.js`：46 组卡牌的中文内容（短韵句、文化说明、国家、标题、角标）。
   - `public/img/zh/front|back|tori/`：中文卡牌图片（138 张，竖排版）。
 - 日语、英语、中文玩家可以在同一个房间一起玩。
+
+## 八、玩法说明视频（网页版玩法）
+- `public/howto-web-ja.mp4`、`howto-web-en.mp4`、`howto-web-zh.mp4`：「玩法说明」页面的视频，会根据右上角选择的语言显示对应的视频。
+- `public/howto-web-ja.jpg` 等：视频播放前显示的封面。
+- 以后替换视频时，用同样的文件名覆盖上传，再把 `public/js/app.js` 里的 `VIDEO_V = "1"` 改成 `"2"`，浏览器才会重新下载新视频。
+- 视频不是直接从 `public/` 播放，而是经过 `/media/howto-web-xx.mp4`（`worker/media.js`）。原因：iPhone・iPad・Mac 的 Safari 播放视频前会先请求“文件的一小部分”（Range 请求），必须得到 `206 Partial Content` 才会播放；Cloudflare 的静态文件不一定正确回应这种请求，所以由 Worker 自己读取 `public/` 里的视频并按范围返回。Chrome、Firefox 同样适用。
+- 新增视频时：把文件放进 `public/`，再在 `worker/media.js` 的 `MEDIA` 里加上文件名（只允许列出的名字，防止被任意读取）。
+- 视频格式要求：H.264（MP4）、yuv420p、faststart（播放信息在文件开头）。`npm test` 会自动检查。
+
+## 九、对战中的讨论时间（好友对战）
+- 房主在房间设置里打开「話し合いの札」后，可以用滚轮选择 1〜5 分钟（默认 3 分钟）。
+- 讨论札每局只出现 1 次，在一半的位置：10 / 20 / 30 / 44 张 → 第 5 / 10 / 15 / 22 张之后。不计入张数和得分。
+- 倒计时由服务器（Durable Object）统一管理：所有人看到同样的 MM:SS，刷新或断线重连后也接着同一个倒计时；时间到全员一起进入下一张。房主也可以提前结束。
