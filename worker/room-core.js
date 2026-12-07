@@ -47,7 +47,7 @@ export class RoomCore {
     this.dirtyFree = new Set(); // 自由札を保存し直す必要がある人
     this.players = [];
     this.hostPid = null;
-    this.settings = { count: 10, special: true, free: true, voice: "all" };
+    this.settings = { count: 10, special: true, free: true, voice: "all", place: "end", talk: 0 };
     this.phase = "lobby";
     this.timers = [];         // { id, at, kind, arg }
     this.tid = 0;
@@ -278,6 +278,8 @@ export class RoomCore {
     if (typeof m.special === "boolean") s.special = m.special;
     if (typeof m.free === "boolean") s.free = m.free;
     if (["all", "host", "none"].includes(m.voice)) s.voice = m.voice;
+    if (["end", "middle"].includes(m.place)) s.place = m.place;             // 特別札（を・ん）を出すところ：最後／途中
+    if ([0, 1, 2, 3, 4, 5].includes(Number(m.talk))) s.talk = Number(m.talk); // 話し合いの時間（分）。0 = 時間を決めない
     this.broadcast();
   }
 
@@ -299,8 +301,17 @@ export class RoomCore {
     const normal = shuffle(NORMAL_IDS).slice(0, s.count);
     this.freeUsed = s.free ? this.freePool().used.map((c) => c.id) : [];
     const deck = shuffle(normal.concat(this.freeUsed));
-    // 特別札（を・ん）は話し合いの札なので、いちばん最後にまとめて出す
-    if (s.special) deck.push(...shuffle(SPECIAL_IDS));
+    // 特別札（を・ん）は話し合いの札。「最後」ならいちばん最後にまとめて、「途中」なら 5 枚目より後に間をあけて入れる
+    if (s.special) {
+      const sp = shuffle(SPECIAL_IDS);
+      if (s.place === "middle" && deck.length > 5) {
+        const len = deck.length, pos = sp.map((_, i) => {
+          const lo = 5 + Math.floor(i * (len - 5) / sp.length), hi = 5 + Math.floor((i + 1) * (len - 5) / sp.length);
+          return lo + Math.floor(Math.random() * Math.max(1, hi - lo));
+        });
+        for (let i = sp.length - 1; i >= 0; i--) deck.splice(pos[i], 0, sp[i]);
+      } else deck.push(...sp);
+    }
     this.deck = deck;
     this.field = shuffle(deck.filter((id) => !SPECIAL_IDS.includes(id)));
     this.next();
@@ -312,7 +323,8 @@ export class RoomCore {
     if (this.i >= this.deck.length) return this.finish();
     const id = this.deck[this.i];
     if (SPECIAL_IDS.includes(id)) {
-      this.phase = "discuss"; this.round = { id, special: true, n: this.i };
+      this.phase = "discuss";
+      this.round = { id, special: true, n: this.i, startedAt: this.host.now(), talkMs: (this.settings.talk || 0) * 60000 };
     } else {
       this.phase = "play";
       this.round = { id, locked: [], winner: null, over: false, reveal: false, startedAt: this.host.now(), n: this.i };
