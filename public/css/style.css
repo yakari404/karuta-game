@@ -1421,3 +1421,10 @@ html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
 
 /* ===== 信封下面的红色圆形（封蝋）をすべて消す ===== */
 .modal-box.is-letter::after, .letter::after { content: none !important; display: none !important; }
+
+/* ===== 文の最後の数文字だけが 1 行にならないように =====
+   .glue（app.js がつける）：最後の 4 文字／2 語を途中で改行させない。
+   text-wrap: pretty / balance：対応ブラウザでは行の長さもそろえる */
+.glue { white-space: nowrap; }
+p, li, dd, td, th, figcaption, summary, .notice, .hint, .toast { text-wrap: pretty; }
+h1, h2, h3, h4, .gal-cap b, .gal-cap small, figcaption, .badge { text-wrap: balance; }
