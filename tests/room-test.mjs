@@ -155,9 +155,9 @@ await A.send({ t: "settings", count: 10, special: true, free: true, voice: "host
 ok(C.state().settings.voice === "host", "ルールの変更が全員に届く");
 await A.send({ t: "start" });
 let st = A.state();
-ok(st.phase === "play" && st.deckLen === 14 && st.field.length === 12, "開始：10枚＋自由札2＋特別札2＝14枚、取り札12枚");
+ok(st.phase === "play" && st.deckLen === 13 && st.field.length === 12, "開始：10枚＋自由札2＋話し合いの札1＝13枚、取り札12枚");
 ok(JSON.stringify(B.state().field) === JSON.stringify(st.field), "全員の取り札の並びが同じ");
-{ const d = (await R.instance()).core.deck; ok(["45", "46"].includes(d.at(-1)) && ["45", "46"].includes(d.at(-2)) && d.slice(0, -2).every((id) => id !== "45" && id !== "46"), "特別札2枚は山札のいちばん最後"); }
+{ const d = (await R.instance()).core.deck; const sp = d.filter((id) => id === "45" || id === "46"); ok(sp.length === 1 && d.indexOf(sp[0]) === 5, "話し合いの札は1枚だけ、半分（5枚目のあと）に出る"); }
 const P8 = await connect(code, "pppppppp-0008", "P8");
 ok(P8.client.inbox.some((m) => m.t === "error" && m.code === "playing"), "対戦中は新しい人は入れない");
 
@@ -207,7 +207,7 @@ while (A.state().phase !== "end" && guard++ < 60) {
 }
 st = A.state();
 ok(st.phase === "end", "最後まで進んで結果画面に");
-ok(discussSeen === 2, "特別札2枚で話し合い（ホストが次へ）");
+ok(discussSeen === 1, "話し合いの札は1回だけ（ホストが次へ）");
 const total = st.players.reduce((s, p) => s + p.score, 0);
 ok(total + Object.values(st.took).filter((v) => v === null).length === 12, "得点の合計＋だれも取らなかった札＝取り札12枚");
 ok(JSON.stringify(B.state().players) === JSON.stringify(C2.state().players), "全員に同じ結果が届く");
@@ -245,7 +245,7 @@ console.log("自由札：写真・同期・つなぎ直し・休眠（別のル�
   ok(w2.core.freePool().used.length === 6 && w2.core.freePool().used.every((c) => c.image.length === 440000), "休眠から戻っても6枚の写真が全部残る");
   await X.send({ t: "start" });
   const st2 = X.state();
-  ok(st2.freeUsed.length === 6 && st2.deckLen === 10 + 6 + 2 && st2.field.filter((id) => id.startsWith("P")).length === 6, "対戦の札に自由札6枚が入る");
+  ok(st2.freeUsed.length === 6 && st2.deckLen === 10 + 6 + 1 && st2.field.filter((id) => id.startsWith("P")).length === 6, "対戦の札に自由札6枚が入る");
   await Y2.send({ t: "freeimg", slot: 3, image: big(9) });
   ok(Object.values(freeView(X)).find((c) => c.title === "Yか").image === big(8), "対戦中は自由札を変えられない");
   await X.close();
@@ -266,47 +266,127 @@ console.log("自由札：写真・同期・つなぎ直し・休眠（別のル�
   await X2.close(); await Y2.close(); await Z.close();
 }
 
-// ---- 特別札の出すところ（最後／途中）と話し合いの時間（なし・1〜5分） ----
+// ---- 話し合いの札（1回だけ・半分のところ）と、サーバーが決める話し合いの時間（1〜5分） ----
+console.log("話し合いの札と話し合いの時間");
 {
-  const code3 = (await (await worker.fetch(new Request("https://karuta.example/api/new"), env)).json()).code;
+  const newRoom = async () => (await (await worker.fetch(new Request("https://karuta.example/api/new"), env)).json()).code;
+  const code3 = await newRoom();
   const H = await connect(code3, "hhhhhhhh-0001", "ホスト", []);
-  const G = await connect(code3, "gggggggg-0002", "ゲスト", []);
-  ok(H.state().settings.place === "end" && H.state().settings.talk === 0, "はじめは「最後」・話し合いの時間なし（これまでと同じ）");
-  await H.send({ t: "settings", count: 20, special: true, free: false, voice: "all", place: "middle", talk: 3 });
-  ok(G.state().settings.place === "middle" && G.state().settings.talk === 3, "ホストが「途中」「3分」にすると全員に届く");
-  await H.send({ t: "settings", count: 20, special: true, free: false, voice: "all", place: "top", talk: 9 });
-  ok(G.state().settings.place === "middle" && G.state().settings.talk === 3, "ありえない値（place:top・talk:9）は受けつけない");
-  await G.send({ t: "settings", count: 20, special: true, free: false, voice: "all", place: "end", talk: 0 });
-  ok(H.state().settings.place === "middle", "ホスト以外は変えられない");
+  let G = await connect(code3, "gggggggg-0002", "ゲスト", []);
   const R3 = rooms.get(code3);
-  let middleOk = true, notAllEnd = false;
-  for (let k = 0; k < 30; k++) {   // 途中に入る位置は毎回ちがうので、何回か始めて確かめる
+  ok(H.state().settings.talk === 3 && H.state().settings.special === true, "話し合いの時間は、はじめは3分");
+  await H.send({ t: "settings", count: 30, special: true, free: false, voice: "all", talk: 5 });
+  ok(G.state().settings.count === 30 && G.state().settings.talk === 5, "30枚・5分にすると全員に届く");
+  for (const bad of [{ count: 25 }, { count: 0 }, { talk: 0 }, { talk: 6 }, { talk: "3" + "0" }]) await H.send(Object.assign({ t: "settings", count: 30, special: true, free: false, voice: "all", talk: 5 }, bad));
+  ok(G.state().settings.count === 30 && G.state().settings.talk === 5, "ありえない札の数・時間（25枚・0分・6分・30分）は受けつけない");
+  await G.send({ t: "settings", count: 10, special: true, free: false, voice: "all", talk: 1 });
+  ok(H.state().settings.count === 30 && H.state().settings.talk === 5, "ホスト以外は変えられない");
+
+  /* 4つの札の数で、最後まで遊んで確かめる（話し合いの札の位置・回数・時間・得点） */
+  for (const [count, half] of [[10, 5], [20, 10], [30, 15], [44, 22]]) {
+    await H.send({ t: "settings", count, special: true, free: false, voice: "all", talk: 2 });
     await H.send({ t: "start" });
-    const d = (await R3.instance()).core.deck;
-    const pos = ["45", "46"].map((id) => d.indexOf(id)).sort((x, y) => x - y);
-    if (!(d.length === 22 && pos[0] >= 5 && pos[1] > pos[0])) middleOk = false;
-    if (pos[1] < d.length - 1 || pos[0] < d.length - 2) notAllEnd = true;
-    await H.send({ t: "end" }); await H.send({ t: "lobby" });
+    const s0 = H.state();
+    ok(s0.deckLen === count + 1 && s0.field.length === count, count + "枚：山札は " + count + "＋話し合い1、取り札 " + count + " 枚");
+    let played = 0, discussAt = -1, discussCount = 0, guard = 0;
+    while (H.state().phase !== "end" && guard++ < 200) {
+      const s = H.state();
+      if (s.phase === "discuss") {
+        discussCount++; discussAt = played;
+        ok(G.state().phase === "discuss" && G.state().round.talkMs === 120000 && G.state().round.startedAt === s.round.startedAt, count + "枚：話し合いの時間（2分）と始まった時刻が全員同じ");
+        await G.send({ t: "take", id: s.field[0] });                  // 話し合い中は取れない
+        await H.send({ t: "next", n: s.i - 1 });                        // 古い番号の「次へ」は無視
+        ok(H.state().phase === "discuss" && H.state().players.every((p) => p.score + p.miss === H.state().players.find((q) => q.pid === p.pid).score + p.miss), count + "枚：話し合い中は取れない・古い「次へ」で進まない");
+        NOW += 119000; await R3.fireAlarmIfDue();
+        ok(H.state().phase === "discuss", count + "枚：2分になるまでは話し合いのまま");
+        await G.close(); G = await connect(code3, "gggggggg-0002", "ゲスト", []);   // 途中でつなぎ直し（ページの再読み込みと同じ）
+        ok(G.state().phase === "discuss" && G.state().round.startedAt === s.round.startedAt && G.state().round.talkMs === 120000, count + "枚：つなぎ直しても同じ話し合いの時間（残り時間が正しい）");
+        NOW += 1500; R3.hibernate(); await R3.fireAlarmIfDue();
+        ok(H.state().phase === "play" && G.state().phase === "play" && H.state().i === s.i + 1, count + "枚：時間になると（休眠中でも）全員そろって次の札へ");
+        continue;
+      }
+      await G.send({ t: "take", id: s.round.id });
+      played++;
+      NOW += 3000; await R3.fireAlarmIfDue();
+    }
+    const end = H.state();
+    ok(end.phase === "end" && played === count, count + "枚：普通札 " + count + " 枚を最後まで遊べる");
+    ok(discussCount === 1 && discussAt === half, count + "枚：話し合いは1回だけ、" + half + "枚目のあと");
+    ok(end.players.find((p) => p.name === "ゲスト").score === count && end.players.find((p) => p.name === "ホスト").score === 0, count + "枚：話し合いの札は得点に入らない（" + count + "点）");
+    await H.send({ t: "lobby" });
   }
-  ok(middleOk, "「途中」：特別札2枚は5枚目より後に入り、全部で22枚");
-  ok(notAllEnd, "「途中」：いつも最後になるわけではない");
-  await H.send({ t: "start" });
-  const core3 = (await R3.instance()).core;
-  let guard = 0;
-  while (core3.phase !== "discuss" && guard++ < 40) core3.next();
-  core3.broadcast();
-  const sd = G.state();
-  ok(sd.phase === "discuss" && sd.round.talkMs === 180000 && typeof sd.round.startedAt === "number", "話し合いの札：3分（180000ms）と始まった時刻が全員に届く");
-  await H.send({ t: "end" }); await H.send({ t: "lobby" });
-  await H.send({ t: "settings", count: 10, special: true, free: false, voice: "all", place: "end", talk: 0 });
-  await H.send({ t: "start" });
-  const d0 = (await R3.instance()).core.deck;
-  ok(["45", "46"].includes(d0.at(-1)) && ["45", "46"].includes(d0.at(-2)), "「最後」に戻すと、特別札はまた山札のいちばん最後");
-  const c4 = (await R3.instance()).core; let g2 = 0;
-  while (c4.phase !== "discuss" && g2++ < 40) c4.next();
-  c4.broadcast();
-  ok(G.state().round.talkMs === 0, "話し合いの時間「なし」：時間を決めない（これまでと同じ）");
-  await H.close(); await G.close();
+
+  /* 話し合いなし */
+  const code4 = await newRoom();
+  const H4 = await connect(code4, "hhhhhhhh-0004", "ホスト", []);
+  const G4 = await connect(code4, "gggggggg-0004", "ゲスト", []);
+  const R4 = rooms.get(code4);
+  await H4.send({ t: "settings", count: 10, special: false, free: false, voice: "all", talk: 3 });
+  await H4.send({ t: "start" });
+  ok(H4.state().deckLen === 10 && !(await R4.instance()).core.deck.some((id) => id === "45" || id === "46"), "話し合いをしない設定：話し合いの札は出ない");
+  let n4 = 0, saw = false;
+  while (H4.state().phase !== "end" && n4++ < 30) { const s = H4.state(); if (s.phase === "discuss") saw = true; else { await G4.send({ t: "take", id: s.round.id }); NOW += 3000; await R4.fireAlarmIfDue(); } }
+  ok(H4.state().phase === "end" && !saw, "話し合いをしない設定：最後まで話し合いなしで終わる");
+
+  /* ホストが早めに終える・その後に時間の予定が来ても二度進まない */
+  await H4.send({ t: "lobby" });
+  await H4.send({ t: "settings", count: 10, special: true, free: false, voice: "all", talk: 1 });
+  await H4.send({ t: "start" });
+  for (let k = 0; k < 5; k++) { await G4.send({ t: "take", id: H4.state().round.id }); NOW += 3000; await R4.fireAlarmIfDue(); }
+  const sd = H4.state();
+  ok(sd.phase === "discuss", "話し合いの札（10枚・5枚目のあと）");
+  await H4.send({ t: "next", n: sd.i }); await H4.send({ t: "next", n: sd.i });   // 連打
+  const after = H4.state();
+  ok(after.phase === "play" && after.i === sd.i + 1, "ホストが「次へ」を連打しても1枚だけ進む");
+  const core4 = (await R4.instance()).core;
+  ok(!core4.timers.some((t) => t.kind === "talk"), "話し合いを早めに終えると、話し合いの時間の予定も消える（あとで二度進まない）");
+  NOW += 20000; await R4.fireAlarmIfDue();
+  ok(H4.state().i === sd.i + 1 && !H4.state().round.over, "その後も普通の札の時間（25秒）どおりに進む");
+
+  /* 6人で同じ時間 */
+  await H4.send({ t: "end" }); await H4.send({ t: "lobby" });
+  const more = [];
+  for (let k = 3; k <= 6; k++) more.push(await connect(code4, "mmmmmmmm-000" + k, "P" + k, []));
+  await H4.send({ t: "settings", count: 10, special: true, free: false, voice: "all", talk: 4 });
+  await H4.send({ t: "start" });
+  for (let k = 0; k < 5; k++) { await G4.send({ t: "take", id: H4.state().round.id }); NOW += 3000; await R4.fireAlarmIfDue(); }
+  const all6 = [H4, G4].concat(more).map((x) => x.state());
+  ok(all6.length === 6 && all6.every((x) => x.phase === "discuss" && x.round.talkMs === 240000 && x.round.startedAt === all6[0].round.startedAt && x.round.id === all6[0].round.id), "6人全員に同じ話し合いの札・同じ時間（4分）・同じ開始時刻");
+  NOW += 240500; await R4.fireAlarmIfDue();
+  ok([H4, G4].concat(more).every((x) => x.state().phase === "play" && x.state().i === all6[0].i + 1), "4分で6人全員そろって次の札へ");
+  for (const x of [H4, G4].concat(more)) await x.close();
+}
+
+// ---- 遊び方の動画：Safari が必要とする部分読み込み（Range）に答える（/media/…） ----
+console.log("動画の配信（Range）");
+{
+  const fs = await import("node:fs");
+  const file = new Uint8Array(fs.readFileSync(new URL("../public/howto-web-ja.mp4", import.meta.url)));
+  const menv = Object.assign({}, env, { ASSETS: { fetch: async (req) => {
+    const pth = new URL(req.url).pathname;
+    if (pth === "/howto-web-ja.mp4") return new RealResponse(file, { headers: { etag: "\"v1\"" } });
+    return new RealResponse("nf", { status: 404 });
+  } } });
+  const get = (path, headers, method) => worker.fetch(new Request("https://karuta.example" + path, { method: method || "GET", headers: headers || {} }), menv);
+  let r = await get("/media/howto-web-ja.mp4", { range: "bytes=0-1" });
+  let b = new Uint8Array(await r.arrayBuffer());
+  ok(r.status === 206 && r.headers.get("content-range") === "bytes 0-1/" + file.length && b.length === 2 && b[0] === file[0] && b[1] === file[1], "Safari の最初の確認（bytes=0-1）に 206 と 2 バイトで答える");
+  ok(r.headers.get("content-type") === "video/mp4" && r.headers.get("accept-ranges") === "bytes", "Content-Type は video/mp4、Accept-Ranges: bytes");
+  r = await get("/media/howto-web-ja.mp4", { range: "bytes=1000000-" }); b = new Uint8Array(await r.arrayBuffer());
+  ok(r.status === 206 && b.length === file.length - 1000000 && b[0] === file[1000000] && b.at(-1) === file.at(-1), "途中から最後まで（bytes=1000000-）");
+  r = await get("/media/howto-web-ja.mp4", { range: "bytes=-500" }); b = new Uint8Array(await r.arrayBuffer());
+  ok(r.status === 206 && b.length === 500 && b[0] === file[file.length - 500], "最後の 500 バイト（bytes=-500）");
+  r = await get("/media/howto-web-ja.mp4", { range: "bytes=10-19" }); b = new Uint8Array(await r.arrayBuffer());
+  ok(r.status === 206 && r.headers.get("content-length") === "10" && b.every((x, k) => x === file[10 + k]), "指定した 10 バイトの中身が元のファイルと同じ");
+  r = await get("/media/howto-web-ja.mp4"); b = new Uint8Array(await r.arrayBuffer());
+  ok(r.status === 200 && b.length === file.length && r.headers.get("accept-ranges") === "bytes", "Range なし：全体を 200 で");
+  r = await get("/media/howto-web-ja.mp4", { range: "bytes=0-1" }, "HEAD");
+  ok(r.status === 206 && (await r.arrayBuffer()).byteLength === 0, "HEAD には中身を付けない");
+  r = await get("/media/howto-web-ja.mp4", { range: "bytes=" + (file.length + 5) + "-" });
+  ok(r.status === 416 && r.headers.get("content-range") === "bytes */" + file.length, "ファイルより先の範囲は 416");
+  r = await get("/media/howto-web-ja.mp4", { range: "bytes=0-1", "if-range": "\"old\"" });
+  ok(r.status === 200, "If-Range が古いときは全体を返す");
+  ok((await get("/media/howto-web-en.mp4")).status === 404 && (await get("/media/secret.mp4")).status === 404 && (await get("/media/../index.html")).status !== 206, "ない動画・決められていない名前には答えない");
 }
 
 console.log("\n保存の回数: " + R.ctx.storage.writes + " 回 / 最大の値: " + Math.round(R.ctx.storage.maxValue / 1024) + " KB（上限 2048 KB）");

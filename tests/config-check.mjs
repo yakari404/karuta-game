@@ -88,4 +88,18 @@ ok(!/localhost|127\.0\.0\.1/.test(read("public/js/app.js") + html), "本番の�
   ok(zk.length === ek.length && ek.every((k) => k in w.KARUTA_ZH), "画面の中国語訳（i18n-zh.js）が英語訳と同じ項目数");
 }
 
+// 遊び方の動画（Web版の遊び方）：3 つの言語の動画と表紙がある
+ok(["ja", "en", "zh"].every((l) => exists("public/howto-web-" + l + ".mp4") && exists("public/howto-web-" + l + ".jpg")), "遊び方の動画と表紙（日本語・英語・中国語）がある");
+{
+  // iPhone・iPad で再生できる形か：H.264（avc1）で、再生に必要な情報（moov）がファイルの先頭側にある
+  const bad = ["ja", "en", "zh"].filter((l) => {
+    const d = fs.readFileSync(path.join(ROOT, "public/howto-web-" + l + ".mp4"));
+    const moov = d.indexOf("moov"), mdat = d.indexOf("mdat");
+    return !(d.indexOf("avc1") > 0 && moov > 0 && mdat > moov);
+  });
+  ok(!bad.length, "動画は H.264・先頭から再生できる形（faststart）" + (bad.length ? " 問題: " + bad.join(",") : ""));
+  const app = read("public/js/app.js"), media = read("worker/media.js"), idx = read("worker/index.js");
+  ok(/media\/howto-web-' \+ LANG \+ '\.mp4/.test(app) && /howto-web-\(\?:ja\|en\|zh\)\\\.mp4/.test(media) && /serveMedia\(/.test(idx), "動画は /media/ 経由（Range に答える Worker）で、ページの参照と Worker の名前が合っている");
+}
+
 console.log("\n合計 " + n + " 項目 すべて成功");
