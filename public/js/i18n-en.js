@@ -390,9 +390,9 @@ window.KARUTA_EN = {
  " が取《と》った札《ふだ》": "’s cards",
  "もうすぐ読《よ》み終《お》わるよ！": "Almost done… get ready!",
  "取《と》れ！": "GO!",
- "特別札《とくべつふだ》を出《だ》すところ": "When discussion cards appear",
  "話《はな》し合《あ》いの時間《じかん》": "Discussion time",
- "2分《ふん》": "2 min",
- "4分《ふん》": "4 min",
- "<h3>特別札（を・ん）</h3><p>取り合いをせず、話し合いの画面になります。出てくるところ（最後／途中）と話し合いの時間（なし・1〜5分）は、ホストがルールで決めます。話し合いが終わったら、ホストが次に進めます。</p>": "<h3>Discussion cards (WO · N)</h3><p>There’s no racing; a discussion screen opens instead. The host chooses in the rules when they appear (at the end or partway through) and how long to talk (no limit or 1–5 min). When you’re done talking, the host moves on.</p>"
+ "分《ふん》": "min",
+ "話《はな》し合《あ》いの札《ふだ》は、対戦《たいせん》の半分《はんぶん》まで進《すす》んだところで1回《かい》だけ出《で》ます。時間《じかん》になると、全員《ぜんいん》そろって次《つぎ》の札《ふだ》に進《すす》みます。": "A discussion card comes up once, halfway through the game. When time is up, everyone moves on to the next card together.",
+ "時間《じかん》になると、全員《ぜんいん》そろって次《つぎ》の札《ふだ》に進《すす》みます。": "When time is up, everyone moves on to the next card together.",
+ "<h3>特別札（を・ん）</h3><p>1回の対戦で1回だけ、半分まで進んだところで出てきます（10枚なら5枚目のあと）。取り合いをせず、話し合いの画面になります。話し合いの時間（1〜5分）はホストがルールで決め、時間になると全員そろって次の札に進みます。</p>": "<h3>Discussion cards (WO · N)</h3><p>One discussion card comes up once per game, halfway through (after card 5 in a 10-card game). There’s no racing; a discussion screen opens instead. The host sets the discussion time (1–5 min) in the rules, and when time is up, everyone moves on to the next card together.</p>"
 };

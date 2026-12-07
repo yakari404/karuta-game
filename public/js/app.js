@@ -417,6 +417,54 @@
     return { reading: reading, progress: progress, go: go, stop: stop };
   })();
 
+  /* ---------------- 回転式の数字選び（iPhone のホイールのような選び方） ----------------
+     上下にスワイプ（スマホ・iPad）／マウスのホイール（パソコン）／↑↓キーで選ぶ。
+     まん中の帯に入っている数字が選ばれた値 */
+  function wheelHTML(id, values, cur, unit, disabled, labelId) {
+    return '<div class="wheel' + (disabled ? " is-disabled" : "") + '" id="' + id + '" data-value="' + cur + '" role="spinbutton" tabindex="' + (disabled ? "-1" : "0") + '"' +
+      ' aria-valuemin="' + values[0] + '" aria-valuemax="' + values[values.length - 1] + '" aria-valuenow="' + cur + '" aria-labelledby="' + labelId + '"' + (disabled ? ' aria-disabled="true"' : "") + ">" +
+      '<div class="wheel-win"><div class="wheel-list">' + values.map(function (v) { return '<div class="wheel-item" data-v="' + v + '">' + v + "</div>"; }).join("") + "</div></div>" +
+      '<span class="wheel-unit" aria-hidden="true">' + unit + "</span></div>";
+  }
+  function wheelBind(el, onChange) {
+    var list = el.querySelector(".wheel-list"), items = $$(".wheel-item", list);
+    var values = items.map(function (x) { return +x.getAttribute("data-v"); });
+    var cur = +el.getAttribute("data-value"), H = items[0].offsetHeight || 44, settleT = null;
+    function idx(v) { var i = values.indexOf(v); return i < 0 ? 0 : i; }
+    function look() {   /* 回転しているように見せる（まん中から離れるほど傾けて薄く） */
+      var top = list.scrollTop;
+      items.forEach(function (it, i) {
+        var d = (i * H - top) / H, a = Math.max(-1.6, Math.min(1.6, d));
+        it.style.transform = "rotateX(" + (-a * 24).toFixed(1) + "deg) scale(" + (1 - Math.abs(a) * 0.12).toFixed(3) + ")";
+        it.style.opacity = Math.max(0.18, 1 - Math.abs(a) * 0.45).toFixed(2);
+        it.classList.toggle("on", Math.abs(d) < 0.5);
+      });
+    }
+    function go(i, smooth) {
+      i = Math.max(0, Math.min(values.length - 1, i));
+      if (smooth && list.scrollTo) list.scrollTo({ top: i * H, behavior: "smooth" }); else list.scrollTop = i * H;
+      look();
+    }
+    function settle() {
+      var i = Math.max(0, Math.min(values.length - 1, Math.round(list.scrollTop / H)));
+      if (Math.abs(list.scrollTop - i * H) > 1) go(i, true);
+      var v = values[i];
+      if (v !== cur) {
+        cur = v; el.setAttribute("data-value", v); el.setAttribute("aria-valuenow", v);
+        if (onChange) onChange(v);
+      }
+    }
+    go(idx(cur), false);
+    if (!onChange) return;   /* 見るだけ（ホスト以外） */
+    list.addEventListener("scroll", function () { look(); clearTimeout(settleT); settleT = setTimeout(settle, 140); }, { passive: true });
+    items.forEach(function (it, i) { it.addEventListener("click", function () { go(i, true); clearTimeout(settleT); settleT = setTimeout(settle, 350); }); });
+    el.addEventListener("keydown", function (e) {
+      var d = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : 0;
+      if (!d) return;
+      e.preventDefault(); go(idx(cur) + d, false); settle();
+    });
+  }
+
   /* ---------------- モーダル ---------------- */
   var modal = $("#modal"), modalBody = $("#modalBody"), lastFocus = null, onModalClose = null;
   function openModal(html, opts) {
@@ -574,7 +622,7 @@
       T("<li>読まれた札に合う取り札を、だれよりも早く押すと1点です。</li>") +
       T("<li>全部の札が終わったとき、点数がいちばん多い人の勝ちです。</li></ol>") +
       T("<h3>お手つき（まちがえたとき）</h3><p>点数は変わりませんが、その札（いま読まれている札）はもう取れません。全員がお手つきすると、正解が表示されて次の札に進みます。</p>") +
-      T("<h3>特別札（を・ん）</h3><p>取り合いをせず、話し合いの画面になります。出てくるところ（最後／途中）と話し合いの時間（なし・1〜5分）は、ホストがルールで決めます。話し合いが終わったら、ホストが次に進めます。</p>") +
+      T("<h3>特別札（を・ん）</h3><p>1回の対戦で1回だけ、半分まで進んだところで出てきます（10枚なら5枚目のあと）。取り合いをせず、話し合いの画面になります。話し合いの時間（1〜5分）はホストがルールで決め、時間になると全員そろって次の札に進みます。</p>") +
       T("<h3>自由札</h3><p>それぞれが「自由札をつくる」で作った札が、ルームに自動で集まります。同じひらがなの札が重なったときは、先にルームに入った人の札を使います。</p>") +
       T("<h3>読み上げ</h3><table><tr><th>全員の端末</th><td>それぞれの場所から参加するとき</td></tr><tr><th>ホストの端末だけ</th><td>同じ教室でいっしょに遊ぶとき（音が重ならない）</td></tr><tr><th>読み上げない</th><td>文字だけで遊ぶとき</td></tr></table>") +
       T("<p>接続が切れても、自動でつなぎ直します。同じ端末で同じリンクを開くと、続きから参加できます。</p>") },
@@ -1108,7 +1156,7 @@
     /* 遊び方の動画：選んだ言語の動画を出す（public/howto-web-ja.mp4・howto-web-en.mp4・howto-web-zh.mp4。表紙は同じ名前の .jpg） */
     var vname = EN ? "How to play on the web (video)" : ZH ? "网页版玩法说明视频" : "Web版の遊び方（動画）";
     var video = '<video controls playsinline preload="metadata" poster="howto-web-' + LANG + '.jpg?v=' + VIDEO_V + '" title="' + vname + '" aria-label="' + vname + '">' +
-      '<source src="howto-web-' + LANG + '.mp4?v=' + VIDEO_V + '" type="video/mp4"></video>';
+      '<source src="media/howto-web-' + LANG + '.mp4?v=' + VIDEO_V + '" type="video/mp4"></video>';   /* media/ … 部分読み込みに答える Worker 経由（Safari 用） */
     var tabs = Object.keys(HELP);
     main.innerHTML = '<div class="howto-wrap"><h1 class="page-title">' + ruby(T("遊《あそ》び方《かた》")) + "</h1>" +
       '<section class="section video-wrap" style="margin-top:12px"><div class="video-frame">' + video + "</div></section>" +
@@ -2196,6 +2244,7 @@
           : "「" + esc(k.kana) + "」" + esc(o ? o.name : "") + "（" + esc(b ? b.name : "") + T("さんの札と重なりました）"); });
       var dis = host ? "" : " disabled";
       var onlineN = S.players.filter(function (p) { return p.online; }).length;
+      var hadFocus = document.activeElement && document.activeElement.id;   /* 作り直したあと、ホイールの操作を続けられるように */
       main.innerHTML = '<div class="mp" id="mpLobby">' +
         pageHead(T("みんなで対戦《たいせん》"), "online") +
         '<div class="mp-invite panel"><div class="mp-code-wrap"><span class="hint" style="margin:0">' + ruby(T("ルームコード")) + '</span><b class="room-code big-code">' + esc(code) + "</b></div>" +
@@ -2206,19 +2255,13 @@
         '<div class="mp-lobby-grid">' +
         '<section class="panel"><h2 class="section-title">' + ruby(T("参加者《さんかしゃ》")) + " " + S.players.length + " / " + S.max + '</h2><ul class="mp-slots">' + slots.join("") + "</ul></section>" +
         '<section class="panel form" id="mpSet"><h2 class="section-title">' + ruby(T("ルール")) + (host ? "" : ' <small class="hint">' + paren(ruby(T("ホストが決《き》めます"))) + "</small>") + "</h2>" +
-        "<fieldset><legend>" + ruby(T("札《ふだ》の数《かず》")) + '</legend><div class="opt-row opt-even">' +
-        [10, 20, 44].map(function (n) { return '<label class="opt"><input type="radio" name="mcount" value="' + n + '"' + (s.count === n ? " checked" : "") + dis + '><span><b class="opt-c">' + (n === 44 ? ruby(T("全部《ぜんぶ》")) + "<small>44" + ruby(T("枚《まい》")) + "</small>" : n + ruby(T("枚《まい》"))) + "</b></span></label>"; }).join("") + "</div></fieldset>" +
+        "<fieldset><legend>" + ruby(T("札《ふだ》の数《かず》")) + '</legend><div class="opt-row opt-even opt-even4">' +
+        [10, 20, 30, 44].map(function (n) { return '<label class="opt"><input type="radio" name="mcount" value="' + n + '"' + (s.count === n ? " checked" : "") + dis + '><span><b class="opt-c">' + (n === 44 ? ruby(T("全部《ぜんぶ》")) + "<small>44" + ruby(T("枚《まい》")) + "</small>" : n + ruby(T("枚《まい》"))) + "</b></span></label>"; }).join("") + "</div></fieldset>" +
         '<label class="check"><input type="checkbox" id="mSpecial"' + (s.special ? " checked" : "") + dis + "> " + ruby(T("特別札《とくべつふだ》（を・ん）で話《はな》し合《あ》う")) + "</label>" +
-        /* 特別札を使うとき：出すところ（最後／途中）と、話し合いの時間（なし・1〜5分） */
-        (s.special ? '<div class="mp-sub">' +
-          "<fieldset><legend>" + ruby(T("特別札《とくべつふだ》を出《だ》すところ")) + '</legend><div class="opt-row">' +
-          [["end", T("最後《さいご》")], ["middle", T("途中《とちゅう》（5枚目《まいめ》より後《あと》）")]].map(function (v) {
-            return '<label class="opt"><input type="radio" name="mplace" value="' + v[0] + '"' + ((s.place || "end") === v[0] ? " checked" : "") + dis + "><span>" + ruby(v[1]) + "</span></label>";
-          }).join("") + "</div></fieldset>" +
-          "<fieldset><legend>" + ruby(T("話《はな》し合《あ》いの時間《じかん》")) + '</legend><div class="opt-row">' +
-          [[0, T("なし")], [1, T("1分《ぷん》")], [2, T("2分《ふん》")], [3, T("3分《ぷん》")], [4, T("4分《ふん》")], [5, T("5分《ふん》")]].map(function (v) {
-            return '<label class="opt"><input type="radio" name="mtalk" value="' + v[0] + '"' + ((s.talk || 0) === v[0] ? " checked" : "") + dis + "><span>" + ruby(v[1]) + "</span></label>";
-          }).join("") + "</div></fieldset></div>" : "") +
+        /* 話し合いをするとき：話し合いの時間（1〜5分）をホイールで選ぶ。話し合いの札は、対戦の半分のところで1回だけ出る */
+        (s.special ? '<div class="mp-sub"><div class="talk-set"><span class="talk-label" id="talkLbl">' + ruby(T("話《はな》し合《あ》いの時間《じかん》")) + "</span>" +
+          wheelHTML("mTalk", [1, 2, 3, 4, 5], s.talk || 3, ruby(T("分《ふん》")), !host, "talkLbl") + "</div>" +
+          '<p class="hint">' + ruby(T("話《はな》し合《あ》いの札《ふだ》は、対戦《たいせん》の半分《はんぶん》まで進《すす》んだところで1回《かい》だけ出《で》ます。時間《じかん》になると、全員《ぜんいん》そろって次《つぎ》の札《ふだ》に進《すす》みます。")) + "</p></div>" : "") +
         '<label class="check"><input type="checkbox" id="mFree"' + (s.free ? " checked" : "") + dis + "> " + ruby(T("みんなの自由札《じゆうふだ》を使《つか》う")) + paren(used.length + ruby(T("枚《まい》"))) + "</label>" +
         (used.length ? '<div class="mp-free">' + used.map(function (c) { var o = playerOf(c.owner); return '<button type="button" class="seen-item" data-id="' + esc(c.id) + '">' + face(c, "yomi") + "<span>" + kanaTag(c) + esc(o ? o.name : "") + "</span></button>"; }).join("") + "</div>" : '<p class="hint">' + ruby(T("自由札《じゆうふだ》は、それぞれが「自由札《じゆうふだ》をつくる」で作《つく》った札《ふだ》が自動《じどう》で集《あつ》まります。")) + "</p>") +
         (skipped.length ? '<p class="hint">' + ruby(T("同《おな》じひらがなの札《ふだ》は先《さき》に入《はい》った人《ひと》の札《ふだ》だけ使《つか》います：")) + "<br>" + skipped.join("<br>") + "</p>" : "") +
@@ -2234,14 +2277,16 @@
       $("#copyLink").onclick = function () { copyText(link); };
       if ($("#shareLink")) $("#shareLink").onclick = function () { navigator.share({ title: T("当たり前カルタ"), text: T("当たり前カルタで対戦しよう！"), url: link }).catch(function () {}); };
       $$(".mp-free .seen-item").forEach(function (b) { b.onclick = function () { showDetail(cardOf(b.getAttribute("data-id"))); }; });
+      if (!host && $("#mTalk")) wheelBind($("#mTalk"), null);
       if (host) {
         var push = function () {
           var f = $("#mpSet");
-          var pl = f.querySelector("input[name=mplace]:checked"), tk = f.querySelector("input[name=mtalk]:checked");
+          var wh = $("#mTalk");
           send({ t: "settings", count: +f.querySelector("input[name=mcount]:checked").value, special: $("#mSpecial").checked, free: $("#mFree").checked, voice: f.querySelector("input[name=mvoice]:checked").value,
-            place: pl ? pl.value : (S.settings.place || "end"), talk: tk ? +tk.value : (S.settings.talk || 0) });
+            talk: wh ? +wh.getAttribute("data-value") : (S.settings.talk || 3) });
         };
         $("#mpSet").addEventListener("change", push);
+        if ($("#mTalk")) { wheelBind($("#mTalk"), function () { push(); }); if (hadFocus === "mTalk") $("#mTalk").focus({ preventScroll: true }); }
         $("#mpStart").onclick = function () { unlockSpeech(); send({ t: "start" }); };
         $$("[data-kick]").forEach(function (b) { b.onclick = function () { send({ t: "kick", pid: b.getAttribute("data-kick") }); }; });
       }
@@ -2271,28 +2316,34 @@
         clearTimeout(cueTimer); Cue.stop();
         var seen = (S.seen || []).map(cardOf);
         $("#mpTop").innerHTML = "";
-        $("#mpBody").innerHTML = '<div class="discuss">' +
+        /* 残り時間は画面のいちばん上に（スマホでもスクロールせずに見える） */
+        $("#mpBody").innerHTML = (r.talkMs ? '<div class="mp-talk mp-talk-top" id="mpTalk" role="timer" aria-live="off"><span class="mp-talk-l">' + ruby(T("話《はな》し合《あ》いの時間《じかん》")) + '</span><b id="mpTalkT"></b></div>' : "") +
+          '<div class="discuss">' +
           '<div class="stage-col"><div class="stage-card">' + face(c, "yomi") + "</div></div>" +
           '<div class="stage-col" style="align-items:stretch"><div class="discuss-q"><p style="font-size:.95rem;color:var(--ink-soft);margin-bottom:4px">' + ruby(T("特別札《とくべつふだ》・話《はな》し合《あ》い")) + "</p>" +
           "<h2>" + kanaTag(c) + ruby(c.title) + "</h2><p>" + ruby(c.text) + "</p>" +
-          '<div class="btn-row" style="margin-top:12px">' + speakBtn(T("読み上げる"), 'id="mpSay"') + "</div>" +
-          (r.talkMs ? '<div class="mp-talk" id="mpTalk" role="timer" aria-live="off"><span class="mp-talk-l">' + ruby(T("話《はな》し合《あ》いの時間《じかん》")) + '</span><b id="mpTalkT"></b></div>' : "") + "</div>" +
+          '<div class="btn-row" style="margin-top:12px">' + speakBtn(T("読み上げる"), 'id="mpSay"') + "</div></div>" +
           '<div class="panel"><h3 style="font-size:1rem">' + ruby(T("これまでに出《で》た札《ふだ》")) + paren(seen.length) + "</h3>" +
           (seen.length ? '<div class="seen-list">' + seen.map(function (x) { return '<button type="button" class="seen-item" data-id="' + esc(x.id) + '">' + face(x, "tori") + "<span>" + kanaTag(x) + ruby(x.country || "") + "</span></button>"; }).join("") + "</div>" : "<p>" + ruby(T("まだありません。")) + "</p>") + "</div>" +
-          '<div class="mp-start">' + (isHost() ? '<button type="button" class="btn btn-primary btn-lg" id="mpNext">' + ruby(T("話《はな》し合《あ》い終了《しゅうりょう》・次《つぎ》の札《ふだ》へ")) + " →</button>" : '<p class="mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby(T("話《はな》し合《あ》いが終《お》わったら、ホストが次《つぎ》に進《すす》めます")) + "</p>") + "</div>" +
+          '<div class="mp-start">' + (isHost() ? '<button type="button" class="btn btn-primary btn-lg" id="mpNext">' + ruby(T("話《はな》し合《あ》い終了《しゅうりょう》・次《つぎ》の札《ふだ》へ")) + " →</button>" : "") +
+          '<p class="hint mp-talk-note">' + ruby(T("時間《じかん》になると、全員《ぜんいん》そろって次《つぎ》の札《ふだ》に進《すす》みます。")) + "</p></div>" +
           "</div></div>";
         $("#mpSay").onclick = function () { speakCard(c, "text", $("#mpSay")); };
-        if ($("#mpNext")) $("#mpNext").onclick = function () { send({ t: "next" }); };
-        /* 残り時間（全員の画面で同じ。時間になったら「時間です！」、ホストのボタンを目立たせる） */
+        /* 早めに終えるときだけ使う（どの話し合いの札かを番号で送るので、押しまちがい・連打で二度進まない） */
+        if ($("#mpNext")) $("#mpNext").onclick = function () { this.disabled = true; send({ t: "next", n: S.i }); };
+        /* 残り時間：サーバーが決めた開始時刻と長さから計算するので、全員同じ。再読み込み・つなぎ直しでも正しい残り時間になる。
+           0 になると、サーバーが全員そろって次の札へ進める */
         clearInterval(talkTick);
         if (r.talkMs) {
           var talkUpd = function () {
             var el = $("#mpTalkT"); if (!el || !S || S.phase !== "discuss") { clearInterval(talkTick); return; }
-            var left = Math.ceil((r.talkMs - (Date.now() + offset - r.startedAt)) / 1000);
-            if (left > 0) { var m = Math.floor(left / 60), sec = left % 60; el.textContent = m + ":" + (sec < 10 ? "0" : "") + sec; }
-            else { el.innerHTML = ruby(T("時間です！")); $("#mpTalk").classList.add("over"); if ($("#mpNext")) $("#mpNext").classList.add("pulse"); clearInterval(talkTick); }
+            var left = Math.max(0, Math.ceil((r.talkMs - (Date.now() + offset - r.startedAt)) / 1000));
+            var m = Math.floor(left / 60), sec = left % 60;
+            el.textContent = (m < 10 ? "0" : "") + m + ":" + (sec < 10 ? "0" : "") + sec;   /* MM:SS（03:00、02:59 …） */
+            $("#mpTalk").classList.toggle("over", left <= 0);
+            $("#mpTalk").classList.toggle("soon", left > 0 && left <= 10);
           };
-          talkUpd(); talkTick = setInterval(talkUpd, 500);
+          talkUpd(); talkTick = setInterval(talkUpd, 250);
         }
         $$(".seen-item", $("#mpBody")).forEach(function (b) { b.onclick = function () { showDetail(cardOf(b.getAttribute("data-id"))); }; });
         if (spoken !== r.id + ":d" && shouldSpeak()) { spoken = r.id + ":d"; speakCard(c, "text", $("#mpSay")); }
