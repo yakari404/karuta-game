@@ -162,18 +162,26 @@ const P8 = await connect(code, "pppppppp-0008", "P8");
 ok(P8.client.inbox.some((m) => m.t === "error" && m.code === "playing"), "対戦中は新しい人は入れない");
 
 console.log("早い者勝ち・お手つき・休眠をまたいだ進行");
+/* 読み上げが終わる（取れるようになる）時刻まで進める。読み上げ時間がわからないときは 7 秒 */
+async function openUp(Rx) { NOW += 7100; await Rx.fireAlarmIfDue(); }
 async function playRound(winner) {
   st = A.state();
   if (st.phase === "discuss") { await A.send({ t: "next" }); return "discuss"; }
   if (st.phase !== "play") return st.phase;
+  if (st.round.stage === "read") { await openUp(R); st = A.state(); }
   const correct = st.round.id;
   if (winner) await winner.send({ t: "take", id: correct });
   return correct;
 }
+ok(A.state().round.stage === "read" && A.state().round.openAt - A.state().round.startedAt === 7000, "始めは読み上げの時間（ホストの見込みがないときは7秒）");
+await openUp(R);
 st = A.state();
+ok(st.round.stage === "grab" && st.round.stageEnd - st.round.openAt === 30000, "読み終わると全員同時に取れる（30秒）");
 const wrong = st.field.find((id) => id !== st.round.id);
 await B.send({ t: "take", id: wrong });
 ok(scores(A) === "あおい:0 ボブ:0 チェン:0" && A.state().round.locked.includes("bbbbbbbb-0002"), "まちがえても点数は変わらず、その札はロック");
+ok(B.events().some((e) => e.kind === "wrong") && !A.events().some((e) => e.kind === "wrong") && !C.events().some((e) => e.kind === "wrong"), "お手つきは本人だけに知らせる（ほかの人には届かない）");
+ok(![A, B, C].some((P) => P.events().some((e) => e.kind === "wrong" && "id" in e)) && !JSON.stringify(A.state().round).includes(wrong), "まちがえた札がどれかは、だれにも送らない（状態にも入らない）");
 await B.send({ t: "take", id: A.state().round.id });
 ok(A.state().players[1].score === 0, "ロックされた人は同じ札を取れない");
 R.hibernate();                                   // 対戦の途中で休眠
@@ -182,14 +190,81 @@ await C.send({ t: "take", id: firstId });        // 復帰して処理
 await A.send({ t: "take", id: firstId });        // ほぼ同時の2人目
 ok(scores(B) === "あおい:0 ボブ:0 チェン:1", "休眠をまたいでも、先に取った1人だけが得点（全員に同じ得点）");
 ok(A.events().filter((e) => e.kind === "take").length === 1, "「取った」の知らせは1回だけ");
-NOW += 3000; R.hibernate(); await R.fireAlarmIfDue();
-ok(A.state().i === 1, "取った2.8秒後に Alarm で次の札へ（休眠中でも進む）");
+NOW += 7000; await R.fireAlarmIfDue();
+ok(A.state().i === 0 && A.state().round.over, "答え（文化の説明）を見せている間は次へ進まない");
+NOW += 1100; R.hibernate(); await R.fireAlarmIfDue();
+ok(A.state().i === 1, "取った8秒後に Alarm で次の札へ（休眠中でも進む）");
 
-console.log("時間切れ（Alarm）");
+console.log("時間切れ → 5秒考える → 再挑戦（Alarm）");
 const before = A.state().round.id;
-NOW += 25500; R.hibernate(); await R.fireAlarmIfDue();
-ok(A.state().round.over && A.state().round.reveal && A.state().gone.includes(before), "25秒だれも取らないと正解を表示");
-NOW += 3500; await R.fireAlarmIfDue();
+await openUp(R);
+await B.send({ t: "take", id: A.state().field.find((id) => id !== before && !A.state().gone.includes(id)) });   // ボブはお手つき
+NOW += 30100; R.hibernate(); await R.fireAlarmIfDue();
+let sr = A.state();
+ok(!sr.round.over && sr.round.stage === "think" && sr.round.stageEnd - NOW === 5000, "30秒だれも取れないと、答えは出さずに5秒考える時間");
+const cBefore = A.state().players[2].score;
+await C.send({ t: "take", id: before });
+ok(!A.state().round.over && A.state().players[2].score === cBefore && !A.state().round.locked.includes("cccccccc-0003"), "考える時間には取れない（押しても何も起きない）");
+NOW += 5100; R.hibernate(); await R.fireAlarmIfDue();
+sr = A.state();
+ok(sr.round.stage === "retry" && sr.round.retried && sr.round.locked.length === 0, "再挑戦（30秒）：お手つきした人ももう一度取れる");
+NOW += 30100; await R.fireAlarmIfDue();
+sr = A.state();
+ok(sr.round.over && sr.round.reveal && sr.gone.includes(before) && sr.round.stage === "over", "再挑戦でもだれも取れないと正解を表示（再挑戦は1回だけ）");
+NOW += 8100; await R.fireAlarmIfDue();
+{
+  console.log("再挑戦で取る");
+  const id2 = A.state().round.id;
+  await openUp(R);
+  for (const P of [A, B, C]) await P.send({ t: "take", id: A.state().field.find((id) => id !== id2 && !A.state().gone.includes(id)) });
+  ok(A.state().round.stage === "think", "全員お手つきすると、30秒を待たずに5秒考える時間へ");
+  NOW += 5100; await R.fireAlarmIfDue();
+  await B.send({ t: "take", id: id2 });
+  ok(A.state().round.over && A.state().round.winner === "bbbbbbbb-0002" && A.state().players[1].score === 1, "再挑戦で正しい札を取ると1点");
+  B.client.inbox.length = 0;
+  NOW += 8100; await R.fireAlarmIfDue();
+}
+
+console.log("フライング（読み終わる前に「札を取る」を押した：サーバーが判定）");
+{
+  const r0 = A.state().round, missC = A.state().players[2].miss, scoreC = A.state().players[2].score;
+  ok(r0.stage === "read", "新しい札は読み上げから");
+  await C.send({ t: "take", id: r0.id });                         // 正しい札でも、読み終わる前はフライング
+  let s1 = A.state();
+  ok(s1.round.locked.includes("cccccccc-0003") && s1.round.early.includes("cccccccc-0003") && !s1.round.over, "読み終わる前に押すとフライング：正しい札でも取れない（全員に同じ状態）");
+  ok(s1.players[2].miss === missC && s1.players[2].score === scoreC, "フライングは点数もお手つきの回数も変えない");
+  ok(C.events().some((e) => e.kind === "early") && !A.events().some((e) => e.kind === "early"), "フライングは本人だけに知らせる");
+  await C.send({ t: "take", id: r0.id }); await C.send({ t: "take", id: r0.id });
+  ok(A.state().round.early.filter((x) => x === "cccccccc-0003").length === 1, "連打しても1回だけ");
+  await openUp(R);
+  await C.send({ t: "take", id: r0.id });
+  ok(A.state().players[2].score === scoreC && !A.state().round.over, "読み終わったあとも、フライングした人は取れない");
+  await A.send({ t: "take", id: A.state().field.find((id) => id !== r0.id && !A.state().gone.includes(id)) });
+  await B.send({ t: "take", id: A.state().field.find((id) => id !== r0.id && !A.state().gone.includes(id)) });
+  ok(A.state().round.stage === "think", "フライングとお手つきで全員が取れなくなると5秒考える時間");
+  NOW += 5100; await R.fireAlarmIfDue();
+  ok(A.state().round.stage === "retry" && A.state().round.locked.join() === "cccccccc-0003", "再挑戦：お手つきの2人はもう一度、フライングした人は取れないまま");
+  await C.send({ t: "take", id: r0.id });
+  ok(!A.state().round.over, "再挑戦でもフライングした人は取れない");
+  await A.send({ t: "take", id: r0.id });
+  ok(A.state().round.over && A.state().round.winner === "aaaaaaaa-0001", "再挑戦で取れる");
+  NOW += 8100; await R.fireAlarmIfDue();
+  ok(A.state().round.early.length === 0 && A.state().round.n !== r0.n, "次の札ではフライングの記録が消えている");
+}
+{
+  console.log("全員フライング");
+  const r1 = A.state().round;
+  for (const P of [A, B, C]) await P.send({ t: "take", id: r1.id });
+  await openUp(R);
+  ok(A.state().round.over && A.state().round.reveal && !A.state().round.retried, "全員フライングなら、読み終わりで正解を表示（再挑戦できる人がいない）");
+  NOW += 8100; await R.fireAlarmIfDue();
+}
+{
+  console.log("ホストの読み上げ時間の見込み");
+  const core = (await R.instance()).core;
+  core.setReadMs({ "01": 4321, "02": 99999, "03": 10, "bad key!": 5000, "04": "x" });
+  ok(core.readMs["01"] === 4321 && core.readMs["02"] === 20000 && core.readMs["03"] === 1500 && !("bad key!" in core.readMs) && !("04" in core.readMs), "読み上げ時間の見込みは 1.5〜20 秒にそろえ、おかしな値は使わない");
+}
 
 console.log("つなぎ直し");
 const cScore = A.state().players[2].score;
@@ -203,7 +278,7 @@ let guard = 0, discussSeen = 0;
 while (A.state().phase !== "end" && guard++ < 60) {
   const r = await playRound([A, B, C2][guard % 3]);
   if (r === "discuss") discussSeen++;
-  NOW += 3300; if (guard % 2) R.hibernate(); await R.fireAlarmIfDue();
+  NOW += 8100; if (guard % 2) R.hibernate(); await R.fireAlarmIfDue();
 }
 st = A.state();
 ok(st.phase === "end", "最後まで進んで結果画面に");
@@ -294,6 +369,7 @@ console.log("話し合いの札と話し合いの時間");
       if (s.phase === "discuss") {
         discussCount++; discussAt = played;
         ok(G.state().phase === "discuss" && G.state().round.talkMs === 120000 && G.state().round.startedAt === s.round.startedAt, count + "枚：話し合いの時間（2分）と始まった時刻が全員同じ");
+        ok(JSON.stringify(G.state().round.ids) === '["45","46"]', count + "枚：同じ話し合いの時間に「を」「ん」の2枚が続けて出る");
         await G.send({ t: "take", id: s.field[0] });                  // 話し合い中は取れない
         await H.send({ t: "next", n: s.i - 1 });                        // 古い番号の「次へ」は無視
         ok(H.state().phase === "discuss" && H.state().players.every((p) => p.score + p.miss === H.state().players.find((q) => q.pid === p.pid).score + p.miss), count + "枚：話し合い中は取れない・古い「次へ」で進まない");
@@ -305,9 +381,10 @@ console.log("話し合いの札と話し合いの時間");
         ok(H.state().phase === "play" && G.state().phase === "play" && H.state().i === s.i + 1, count + "枚：時間になると（休眠中でも）全員そろって次の札へ");
         continue;
       }
+      if (s.round.stage === "read") await openUp(R3);
       await G.send({ t: "take", id: s.round.id });
       played++;
-      NOW += 3000; await R3.fireAlarmIfDue();
+      NOW += 8100; await R3.fireAlarmIfDue();
     }
     const end = H.state();
     ok(end.phase === "end" && played === count, count + "枚：普通札 " + count + " 枚を最後まで遊べる");
@@ -325,14 +402,14 @@ console.log("話し合いの札と話し合いの時間");
   await H4.send({ t: "start" });
   ok(H4.state().deckLen === 10 && !(await R4.instance()).core.deck.some((id) => id === "45" || id === "46"), "話し合いをしない設定：話し合いの札は出ない");
   let n4 = 0, saw = false;
-  while (H4.state().phase !== "end" && n4++ < 30) { const s = H4.state(); if (s.phase === "discuss") saw = true; else { await G4.send({ t: "take", id: s.round.id }); NOW += 3000; await R4.fireAlarmIfDue(); } }
+  while (H4.state().phase !== "end" && n4++ < 30) { const s = H4.state(); if (s.phase === "discuss") saw = true; else { await openUp(R4); await G4.send({ t: "take", id: s.round.id }); NOW += 8100; await R4.fireAlarmIfDue(); } }
   ok(H4.state().phase === "end" && !saw, "話し合いをしない設定：最後まで話し合いなしで終わる");
 
   /* ホストが早めに終える・その後に時間の予定が来ても二度進まない */
   await H4.send({ t: "lobby" });
   await H4.send({ t: "settings", count: 10, special: true, free: false, voice: "all", talk: 1 });
   await H4.send({ t: "start" });
-  for (let k = 0; k < 5; k++) { await G4.send({ t: "take", id: H4.state().round.id }); NOW += 3000; await R4.fireAlarmIfDue(); }
+  for (let k = 0; k < 5; k++) { await openUp(R4); await G4.send({ t: "take", id: H4.state().round.id }); NOW += 8100; await R4.fireAlarmIfDue(); }
   const sd = H4.state();
   ok(sd.phase === "discuss", "話し合いの札（10枚・5枚目のあと）");
   await H4.send({ t: "next", n: sd.i }); await H4.send({ t: "next", n: sd.i });   // 連打
@@ -341,7 +418,7 @@ console.log("話し合いの札と話し合いの時間");
   const core4 = (await R4.instance()).core;
   ok(!core4.timers.some((t) => t.kind === "talk"), "話し合いを早めに終えると、話し合いの時間の予定も消える（あとで二度進まない）");
   NOW += 20000; await R4.fireAlarmIfDue();
-  ok(H4.state().i === sd.i + 1 && !H4.state().round.over, "その後も普通の札の時間（25秒）どおりに進む");
+  ok(H4.state().i === sd.i + 1 && !H4.state().round.over && H4.state().round.stage === "grab", "その後も普通の札の時間（読み上げ＋30秒）どおりに進む");
 
   /* 6人で同じ時間 */
   await H4.send({ t: "end" }); await H4.send({ t: "lobby" });
@@ -349,7 +426,7 @@ console.log("話し合いの札と話し合いの時間");
   for (let k = 3; k <= 6; k++) more.push(await connect(code4, "mmmmmmmm-000" + k, "P" + k, []));
   await H4.send({ t: "settings", count: 10, special: true, free: false, voice: "all", talk: 4 });
   await H4.send({ t: "start" });
-  for (let k = 0; k < 5; k++) { await G4.send({ t: "take", id: H4.state().round.id }); NOW += 3000; await R4.fireAlarmIfDue(); }
+  for (let k = 0; k < 5; k++) { await openUp(R4); await G4.send({ t: "take", id: H4.state().round.id }); NOW += 8100; await R4.fireAlarmIfDue(); }
   const all6 = [H4, G4].concat(more).map((x) => x.state());
   ok(all6.length === 6 && all6.every((x) => x.phase === "discuss" && x.round.talkMs === 240000 && x.round.startedAt === all6[0].round.startedAt && x.round.id === all6[0].round.id), "6人全員に同じ話し合いの札・同じ時間（4分）・同じ開始時刻");
   NOW += 240500; await R4.fireAlarmIfDue();
