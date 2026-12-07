@@ -99,9 +99,12 @@
     var voices = [];
     var warned = false;
     var current = null;
-    function load() { if (ok) voices = synth.getVoices() || []; }
+    function load() { if (ok) { try { voices = synth.getVoices() || []; } catch (e) { voices = []; } } }
     load();
     if (ok && "onvoiceschanged" in synth) synth.onvoiceschanged = load;
+    if (ok && synth.addEventListener) synth.addEventListener("voiceschanged", load);
+    /* 声の一覧は、ページを開いた直後はまだ空のことがある（Chrome・iPhone）。最初に画面をさわったときにも読み直す */
+    ["pointerdown", "touchstart", "keydown"].forEach(function (ev) { document.addEventListener(ev, function () { if (!voices.length) load(); }, { passive: true, capture: true }); });
 
     /* 使いたい声（上ほど優先）。iPhone・Mac・Windows・Android（Chrome）の標準の声 */
     var PREF = {
@@ -112,15 +115,27 @@
     };
     /* iPhone・Mac に入っている「おもしろ声」（ロボット声・歌う声など）。札の朗読には使わない */
     var NOVELTY = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Junior|Organ|Pipe Organ|Princess|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Kathy|Agnes|Bruce|Vicki|Victoria|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i;
-    function norm(l) { return String(l || "").replace("_", "-").toLowerCase(); }
-    function pick(lang) {
+    /* 言語の書き方をそろえる：en_US → en-us、cmn-Hans-CN（普通話）→ zh-cn */
+    function norm(l) {
+      l = String(l || "").replace(/_/g, "-").toLowerCase();
+      if (/^cmn/.test(l)) l = "zh-cn";
+      if (/^zh-hans/.test(l)) l = "zh-cn";
+      return l;
+    }
+    function isMandarin(l) { l = norm(l); return l.indexOf("zh") === 0 && !/zh-(hk|tw|mo)|hant|yue/.test(l); }
+    /* その言語で使える声（おもしろ声を除く） */
+    function candidates(lang) {
       if (!voices.length) load();
       var want = norm(lang || "ja-JP"), base = want.slice(0, 2);
       var all = voices.filter(function (v) { return norm(v.lang).indexOf(base) === 0 && !NOVELTY.test(v.name); });
       /* 中国語は普通話（zh-CN）の声だけ。広東語（zh-HK）・台湾（zh-TW）の声で簡体字を読ませない */
+      if (base === "zh") all = all.filter(function (v) { return isMandarin(v.lang); });
       var exact = all.filter(function (v) { return norm(v.lang) === want; });
-      if (base === "zh") all = exact.length ? exact : all.filter(function (v) { return !/zh-(hk|tw|mo)|yue/.test(norm(v.lang)); });
-      var list = exact.length ? exact : all;
+      return exact.length ? exact : all;
+    }
+    function pick(lang) {
+      var base = norm(lang || "ja-JP").slice(0, 2);
+      var list = candidates(lang);
       var pref = PREF[base] || [];
       for (var i = 0; i < pref.length; i++) {
         for (var j = 0; j < list.length; j++) if (list[j].name.indexOf(pref[i]) !== -1) return list[j];
@@ -132,6 +147,7 @@
     function stop() {
       if (current) { current.done(); current = null; }
       if (ok) synth.cancel();
+      if (aud && !aud.paused) { try { aud.pause(); } catch (e) {} }
       $$(".icon-btn.speaking").forEach(function (b) { b.classList.remove("speaking"); });
     }
     /* 読み終わると解決する Promise を返す */
@@ -159,7 +175,12 @@
         }
         var u = new SpeechSynthesisUtterance(text);
         var lang = opts.lang === undefined ? "ja-JP" : opts.lang;
-        if (lang) { u.lang = lang; var v = pick(lang); if (v) u.voice = v; }
+        if (!voices.length) load();
+        if (lang) {
+          u.lang = lang; var v = pick(lang); if (v) u.voice = v;
+          /* その言語の声が端末に 1 つもないと、端末の言語（日本語など）の声で読まれてしまう → 知らせる */
+          if (!v && voices.length) noVoice(lang);
+        }
         u.rate = opts.rate || 0.9;
         u.onend = done; u.onerror = done;
         /* 一部のブラウザで onend が来ない場合の保険 */
@@ -169,7 +190,63 @@
         if (synth.paused) synth.resume();
       });
     }
-    return { speak: speak, stop: stop, supported: ok };
+    var told = {};
+    function noVoice(lang) {
+      var b = norm(lang).slice(0, 2);
+      if (told[b]) return; told[b] = true;
+      var name = { en: ["英語", "English", "英语"], zh: ["中国語", "Chinese", "中文"], ja: ["日本語", "Japanese", "日语"], ko: ["韓国語", "Korean", "韩语"] }[b] || [lang, lang, lang];
+      toast(EN ? "This device has no " + name[1] + " voice, so the text may be read in another language. Add one in your device settings (Accessibility → Spoken Content → Voices)."
+        : ZH ? "这台设备没有" + name[2] + "朗读声音，可能会用其他语言来读。请在系统设置中添加（辅助功能 → 朗读内容 → 声音）。"
+        : "この端末には" + name[0] + "の読み上げ音声がないため、ほかの言語で読まれることがあります。端末の設定で音声を追加してください。", 7000);
+    }
+    /* ---------- 録音した音声ファイル（英語・中国語の札） ----------
+       端末の声にたよると、iPhone などで英語・中国語が日本語の声で読まれることがある。
+       そこで札の朗読は、Mac の声（Samantha・Ting-Ting）で作った音声ファイル（audio/en・audio/zh）を再生する。
+       ファイルがない・再生できないときだけ、これまでどおり端末の声で読む */
+    var aud = null, bad = {};
+    var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+    function audioEl() { if (!aud) { aud = new Audio(); aud.preload = "auto"; } return aud; }
+    /* iPhone では、最初に画面をさわったときに一度だけ音を出す準備をしておく（あとで自動で読むときも鳴るように） */
+    function unlock() {
+      var a = audioEl(); if (a.__ready) return; a.__ready = true;
+      try { a.src = SILENT; var p = a.play(); if (p && p.then) p.then(function () { if (a.src === SILENT) a.pause(); }, function () { a.__ready = false; }); } catch (e) { a.__ready = false; }
+    }
+    ["pointerdown", "touchend", "keydown"].forEach(function (ev) { document.addEventListener(ev, unlock, { passive: true, capture: true }); });
+    function play(url, opts) {
+      opts = opts || {};
+      if (bad[url] || !window.Audio) return opts.fallback();
+      stop();
+      return new Promise(function (resolve) {
+        var a = audioEl(), btn = opts.btn, finished = false, guard;
+        function done() {
+          if (finished) return; finished = true; clearTimeout(guard);
+          if (btn) btn.classList.remove("speaking");
+          a.onended = a.onerror = a.onloadedmetadata = null;
+          resolve();
+        }
+        function fallback() {   /* ファイルがない・再生できない → 端末の声で */
+          if (finished) return; finished = true; clearTimeout(guard);
+          a.onended = a.onerror = a.onloadedmetadata = null;
+          if (current && current.done === done) current = null;
+          if (btn) btn.classList.remove("speaking");
+          opts.fallback().then(resolve);
+        }
+        current = { done: function () { try { a.pause(); } catch (e) {} done(); } };
+        if (btn) btn.classList.add("speaking");
+        a.onended = done;
+        a.onerror = function () { bad[url] = true; fallback(); };
+        a.onloadedmetadata = function () { clearTimeout(guard); guard = setTimeout(done, (a.duration || 20) * 1000 + 4000); };
+        guard = setTimeout(fallback, 8000);   /* 読み込みが進まないとき */
+        a.src = url;
+        try {
+          var p = a.play();
+          if (p && p.catch) p.catch(function (err) { if (err && err.name === "AbortError") return; fallback(); });
+        } catch (e) { fallback(); }
+      });
+    }
+    /* 声の確認ページ（#/voices）用 */
+    function info() { load(); return { ok: ok, voices: voices.slice(), pick: pick, candidates: candidates }; }
+    return { speak: speak, play: play, stop: stop, supported: ok, info: info };
   })();
 
   /* ---------------- カード ---------------- */
@@ -272,8 +349,15 @@
     if (EN && part !== "text" && c.kana) say += " … Code " + code(c.kana).split("").join(" ") + ".";
     /* 中国語：短韵句のあとに角标を読む。英字は 1 文字ずつ読ませる（KA → K A） */
     if (ZH && part !== "text" && c.kana) say += "……角标，" + code(c.kana).split("").join(" ") + "。";
-    return TTS.speak(say, { btn: btn, lang: c.type === "free" ? c.lang : EN ? "en-US" : ZH ? "zh-CN" : "ja-JP" });
+    var lang = c.type === "free" ? c.lang : EN ? "en-US" : ZH ? "zh-CN" : "ja-JP";
+    function device() { return TTS.speak(say, { btn: btn, lang: lang }); }
+    /* 英語・中国語の札（自由札以外）は、録音した音声ファイルを使う */
+    if (INTL && c.type !== "free" && /^\d\d$/.test(c.id)) {
+      return TTS.play("audio/" + LANG + "/" + c.id + "-" + (part === "text" ? "text" : "yomi") + ".m4a?v=" + AUDIO_V, { btn: btn, fallback: device });
+    }
+    return device();
   }
+  var AUDIO_V = "1";
 
   /* ---------------- モーダル ---------------- */
   var modal = $("#modal"), modalBody = $("#modalBody"), lastFocus = null, onModalClose = null;
@@ -482,7 +566,116 @@
 
   /* ---------------- ルーター ---------------- */
   var cleanup = null;
-  var ROUTES = { "": viewHome, "cards": viewCards, "present": viewPresent, "cpu": viewCpu, "free": viewFree, "online": viewOnline, "room": viewRoom, "howto": viewHowto, "about": viewAbout };
+  /* =========================================================
+     文の最後の数文字だけが 1 行になるのを防ぐ（スマホ・パソコン共通）
+     ・日本語／中国語：最後の 4 文字（句読点は数えない）を 1 つにまとめて、途中で改行させない
+     ・英語：最後の 2 語を 1 つにまとめる
+     CSS の text-wrap: pretty（対応ブラウザ）と合わせて、どのブラウザでも同じになるようにする
+     ========================================================= */
+  var Glue = (function () {
+    var SEL = "p, li, h1, h2, h3, h4, figcaption, td, th, dd, summary, .notice, .hint, .toast, .gal-cap b, .gal-cap small";
+    var SKIP = ".gal-h1, .gal-count, .site-nav, .lang-switch, .kana-btn, .opt, .line, .btn, .icon-btn, .gal-arrow, .gal-pill, [contenteditable], .room-code, .voice-table";
+    var STOP = /^(BR|BUTTON|INPUT|SELECT|TEXTAREA|IMG|SVG|CANVAS|VIDEO|IFRAME|UL|OL|DIV|P|TABLE)$/;
+    var PUNCT = /[\s。、，．,.！!？?」』）)\]】・…—–\-：:；;“”"'’]/g;
+    var CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+    function visibleText(node) {
+      if (node.nodeType === 3) return node.nodeValue;
+      if (node.nodeType !== 1 || node.tagName === "RT" || node.tagName === "RP") return "";
+      var t = ""; for (var c = node.firstChild; c; c = c.nextSibling) t += visibleText(c); return t;
+    }
+    function isAtom(el) {   /* まとめて 1 つに数える行内の要素（ふりがな付きの字・太字など） */
+      if (el.nodeType !== 1 || STOP.test(el.tagName.toUpperCase())) return false;
+      if (el.classList.contains("title-country") || el.classList.contains("code-tag") || el.classList.contains("badge") || el.classList.contains("glue")) return false;
+      var d = getComputedStyle(el).display;
+      return d === "inline" || d === "ruby" || d === "inline-block" && el.tagName === "RUBY";
+    }
+    function glue(el) {
+      if (el.closest(SKIP) || el.querySelector(":scope > .glue")) return;
+      /* 最後が文の入った <span> などなら、その中で処理する */
+      var last = el.lastChild;
+      while (last && last.nodeType === 3 && !last.nodeValue.trim()) last = last.previousSibling;
+      if (last && last.nodeType === 1 && /^(SPAN|B|STRONG|EM|A|SMALL|LABEL)$/.test(last.tagName) && !last.classList.contains("glue") &&
+          !last.classList.contains("title-country") && visibleText(last).trim().length >= 8 && getComputedStyle(last).display !== "none" &&
+          !last.querySelector("div, p, ul, ol, table, button, input, img, svg")) { glue(last); return; }
+      var full = visibleText(el).replace(/\s+/g, " ").trim();
+      if (full.length < 8) return;
+      var cjk = CJK.test(full.slice(-12));
+      /* 後ろから、まとめる部分を集める */
+      var nodes = [], count = 0, words = 0, splitNode = null, splitAt = 0;
+      for (var n = el.lastChild; n; n = n.previousSibling) {
+        if (n.nodeType === 3) {
+          var t = n.nodeValue;
+          if (cjk) {
+            for (var i = t.length - 1; i >= 0; i--) {
+              if (!t[i].match(PUNCT)) count++;
+              if (count >= 4) { splitNode = n; splitAt = i; break; }
+            }
+          } else {
+            var trimmed = t.replace(/\s+$/, "");
+            for (var j = trimmed.length - 1; j >= 0; j--) {
+              if (/\s/.test(trimmed[j]) && j < trimmed.length - 1) { words++; if (words >= 2) { splitNode = n; splitAt = j + 1; break; } }
+            }
+            if (!splitNode && /^\s/.test(t) && trimmed.length) { /* この文の前に空白がある */ }
+          }
+          nodes.unshift(n);
+          if (splitNode) break;
+        } else if (isAtom(n)) {
+          var vt = visibleText(n);
+          if (cjk) count += vt.replace(PUNCT, "").length; else if (/\s/.test(vt.trim())) break;
+          nodes.unshift(n);
+          if (cjk && count >= 4) { splitNode = n; splitAt = -1; break; }
+        } else break;
+      }
+      if (!splitNode) return;
+      if (!cjk) {   /* 英語：2 語より長い・長すぎる場合はしない */
+        var tail = (splitAt >= 0 ? splitNode.nodeValue.slice(splitAt) : "") + nodes.slice(1).map(visibleText).join("");
+        if (tail.length > 28 || tail.trim().split(/\s+/).length < 2) return;
+      }
+      if (el.clientWidth && el.clientWidth < parseFloat(getComputedStyle(el).fontSize) * 6) return;   /* とても細い欄ではしない */
+      if (splitAt > 0) { var rest = splitNode.splitText(splitAt); nodes[0] = rest; }
+      var span = document.createElement("span"); span.className = "glue";
+      el.insertBefore(span, nodes[0]);
+      nodes.forEach(function (x) { span.appendChild(x); });
+    }
+    var queued = false, mo;
+    function run() {
+      queued = false;
+      if (mo) mo.disconnect();
+      $$(SEL).forEach(function (el) { try { glue(el); } catch (e) {} });
+      if (mo) mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+    function schedule() { if (!queued) { queued = true; requestAnimationFrame(run); } }
+    function start() {
+      if (!window.MutationObserver) return;
+      mo = new MutationObserver(schedule);
+      mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+      schedule();
+    }
+    return { start: start, run: run };
+  })();
+
+  /* =========================================================
+     声の確認ページ（#/voices）：メニューには出さない。朗読の言語がおかしいときの確認用
+     ========================================================= */
+  function viewVoices() {
+    var I = TTS.info();
+    var SAMPLE = { "ja-JP": "あいさつに、あたまをさげる、おじぎ。", "en-US": "A quiet bow, a lowered head.", "zh-CN": "见面轻轻弯个腰，谢意问候都收到。" };
+    function row(l) {
+      var v = I.pick(l);
+      return "<tr><th>" + l + "</th><td>" + (v ? esc(v.name) + " <small>(" + esc(v.lang) + ")</small>" : '<b style="color:var(--red)">× なし / none / 没有</b>') +
+        '</td><td><button type="button" class="btn btn-sm" data-try="' + l + '">▶</button></td></tr>';
+    }
+    main.innerHTML = '<div class="setup"><h1 class="page-title">Voices / 声の確認 / 朗读声音</h1><div class="panel">' +
+      "<p>UI: <b>" + LANG + "</b>　speechSynthesis: <b>" + (I.ok ? "OK" : "×") + "</b>　voices: <b>" + I.voices.length + "</b></p>" +
+      '<p style="font-size:.8rem;word-break:break-all">' + esc(navigator.userAgent) + "</p>" +
+      '<table class="voice-table">' + ["ja-JP", "en-US", "zh-CN"].map(row).join("") + "</table>" +
+      '<details style="margin-top:12px"><summary>All voices (' + I.voices.length + ")</summary><ul style=\"font-size:.8rem\">" +
+      I.voices.map(function (v) { return "<li>" + esc(v.name) + " — " + esc(v.lang) + (v["default"] ? " (default)" : "") + (v.localService ? "" : " (online)") + "</li>"; }).join("") +
+      '</ul></details><div class="btn-row"><button type="button" class="btn" id="vReload">↻</button></div></div></div>';
+    $$("[data-try]", main).forEach(function (b) { b.onclick = function () { var l = b.getAttribute("data-try"); TTS.speak(SAMPLE[l], { btn: b, lang: l }); }; });
+    $("#vReload").onclick = function () { viewVoices(); };
+  }
+  var ROUTES = { "voices": viewVoices, "": viewHome, "cards": viewCards, "present": viewPresent, "cpu": viewCpu, "free": viewFree, "online": viewOnline, "room": viewRoom, "howto": viewHowto, "about": viewAbout };
   var routed = false;
   function route() {
     routed = true;
@@ -504,6 +697,7 @@
     main.focus({ preventScroll: true });
   }
   window.addEventListener("hashchange", route);
+  Glue.start();
 
   /* ---------- 言語の切り替え ----------
      選ぶと、その言語をこの端末に記憶して、ページを読み直す（すべての文が確実に切りかわるように） */
