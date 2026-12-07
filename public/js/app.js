@@ -92,6 +92,9 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("show"); }, ms || 2600);
   }
 
+  /* 英語・中国語の録音ファイル（public/audio/en・zh）をアップロードしたら true にする */
+  var AUDIO_READY = false;
+
   /* ---------------- 読み上げ（Web Speech API） ---------------- */
   var TTS = (function () {
     var synth = window.speechSynthesis;
@@ -211,7 +214,8 @@
       var a = audioEl(); if (a.__ready) return; a.__ready = true;
       try { a.src = SILENT; var p = a.play(); if (p && p.then) p.then(function () { if (a.src === SILENT) a.pause(); }, function () { a.__ready = false; }); } catch (e) { a.__ready = false; }
     }
-    ["pointerdown", "touchend", "keydown"].forEach(function (ev) { document.addEventListener(ev, unlock, { passive: true, capture: true }); });
+    /* 録音ファイルがあるときだけ準備する（ないときに無音を鳴らすと、iPhone で読み上げの声が出なくなることがある） */
+    if (AUDIO_READY) ["pointerdown", "touchend", "keydown"].forEach(function (ev) { document.addEventListener(ev, unlock, { passive: true, capture: true }); });
     function play(url, opts) {
       opts = opts || {};
       if (bad[url] || !window.Audio) return opts.fallback();
@@ -352,7 +356,10 @@
     var lang = c.type === "free" ? c.lang : EN ? "en-US" : ZH ? "zh-CN" : "ja-JP";
     function device() { return TTS.speak(say, { btn: btn, lang: lang }); }
     /* 英語・中国語の札（自由札以外）は、録音した音声ファイルを使う */
-    if (INTL && c.type !== "free" && /^\d\d$/.test(c.id)) {
+    /* 録音ファイルをアップロードしたあと（AUDIO_READY = true）だけ使う。
+       ないときに「ファイルを探す → なければ端末の声」とすると、タップから時間がたってしまい、
+       iPhone・iPad・Mac の Safari が読み上げを止めてしまう（音が出ない）ため、すぐ端末の声で読む */
+    if (AUDIO_READY && INTL && c.type !== "free" && /^\d\d$/.test(c.id)) {
       return TTS.play("audio/" + LANG + "/" + c.id + "-" + (part === "text" ? "text" : "yomi") + ".m4a?v=" + AUDIO_V, { btn: btn, fallback: device });
     }
     return device();
