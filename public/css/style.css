@@ -1444,7 +1444,7 @@ html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
 .go-flash { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 900; }
 .go-flash > span {
   font-weight: 900; font-size: clamp(3rem, 14vw, 7.5rem); line-height: 1; color: #f8f5ef; background: #cf613e;
-  border: 4px solid #3d3935; border-radius: 28px; padding: .18em .5em .22em; box-shadow: 0 10px 0 #3d3935;
+  border: 1.5px solid rgba(61, 57, 53, .55); border-radius: 22px; padding: .18em .5em .22em; box-shadow: 0 6px 18px rgba(61, 57, 53, .18);
   animation: go-flash 1.25s cubic-bezier(.2,.9,.3,1.2) forwards;
 }
 .go-flash rt { font-size: .22em; color: #f8f5ef; }
@@ -1493,3 +1493,183 @@ html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
 .mp-talk-note { text-align: center; margin-top: 6px; }
 .mp-talk-top { margin: 0 0 14px; position: sticky; top: 70px; z-index: 5; box-shadow: 0 4px 12px rgba(61,57,53,.12); }
 @media (max-width: 599px) { .mp-talk-top { top: 64px; padding: 8px 12px; } .mp-talk-top b { font-size: 1.7rem; } }
+
+/* ===== フライング（読み終わる前にさわった）：その札のあいだ、自分の場の札を灰色に ===== */
+.field.is-out .fcard:not(.gone) { filter: grayscale(.9); opacity: .45; transition: opacity .2s, filter .2s; }
+.field.is-out .fcard:not(.gone):hover { transform: none; }
+
+/* =========================================================
+   取り札の場（ロボット対戦・みんなで対戦）
+   札の絵を押す → 大きく見る（取らない）／札の下の「札を取る」→ 取る
+   ========================================================= */
+/* 札の表示サイズ（小・標準・大）×画面の幅で、1行の札の数を決める（札の並び順は変えない） */
+html { --cols-s: 3; --cols-m: 2; --cols-l: 1; }
+@media (min-width: 560px) { html { --cols-s: 4; --cols-m: 3; --cols-l: 2; } }
+@media (min-width: 760px) { html { --cols-s: 5; --cols-m: 4; --cols-l: 3; } }
+@media (min-width: 1024px) { html { --cols-s: 6; --cols-m: 5; --cols-l: 4; } }
+@media (min-width: 1280px) { html { --cols-s: 7; --cols-m: 6; --cols-l: 5; } }
+html.fs-s .field { --cols: var(--cols-s); }
+html.fs-m .field { --cols: var(--cols-m); }
+html.fs-l .field { --cols: var(--cols-l); }
+html.fs-s .field, html.fs-m .field, html.fs-l .field { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 14px 10px; }
+@media (min-width: 760px) { html.fs-s .field, html.fs-m .field, html.fs-l .field { gap: 18px 14px; } }
+
+.fslot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fslot .fcard { width: 100%; }
+/* 札の上では拡大しない（大きく見るのは窓で。拡大した札が、となりの「札を取る」に重ならないように） */
+.field .fslot .fcard:not(.gone):not(.dim):hover { transform: none; z-index: auto; box-shadow: 0 4px 14px rgba(61,57,53,.22); }
+.zoom-ic {
+  position: absolute; top: 4%; right: 4%; width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; background: rgba(248,245,239,.94); color: #3d3935;
+  box-shadow: 0 1px 4px rgba(61,57,53,.3); pointer-events: none;
+}
+.zoom-ic svg { width: 17px; height: 17px; }
+.fcard.gone .zoom-ic, .fcard.dim .zoom-ic { display: none; }
+/* 札を取るボタン（指で押しやすい高さ 44px 以上） */
+.take-btn {
+  all: unset; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; justify-content: center;
+  padding: 2px 6px; border-radius: 10px; text-align: center; font-weight: 700; font-size: .92rem; line-height: 1.35;
+  border: 1.5px solid #cf613e; color: #cf613e; background: #f8f5ef; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s, opacity .2s;
+}
+.take-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.take-btn:active:not(:disabled) { transform: translateY(1px); }
+.fcard.gone ~ .take-btn { visibility: hidden; }
+.field.is-read .take-btn:not(:disabled) { border-style: dashed; }           /* 読み上げ中：押すとフライング */
+.field.is-open .take-btn:not(:disabled) { background: #cf613e; color: #f8f5ef; }   /* 取る時間：はっきり押せる */
+.field.is-open .take-btn:not(:disabled) rt { color: #f8f5ef; }
+@media (hover: hover) and (pointer: fine) { .field.is-open .take-btn:not(:disabled):hover { background: #b6512f; } }
+.take-btn:disabled { opacity: .38; cursor: default; border-color: #b8a58e; color: #6f655c; }
+.fcard.dim ~ .take-btn { visibility: hidden; }
+
+/* 札の表示サイズの切りかえ */
+.game .game-tools { flex-wrap: wrap; align-items: center; }
+.fsize { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; flex-wrap: wrap; }
+.fsize-lbl { font-size: .8rem; font-weight: 700; color: var(--ink-soft, #3d3935); margin-right: 2px; }
+.fsize button {
+  all: unset; box-sizing: border-box; min-width: 44px; min-height: 36px; padding: 2px 10px; border-radius: 999px;
+  border: 1.5px solid var(--line, #d8cfc2); background: #f8f5ef; text-align: center; font-weight: 700; font-size: .85rem; cursor: pointer;
+}
+.fsize button[aria-checked="true"] { background: #3d3935; border-color: #3d3935; color: #f8f5ef; }
+.fsize button[aria-checked="true"] rt { color: #f8f5ef; }
+.fsize button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.setup .fsize { margin: 0; }
+
+/* いまの状態の帯（段階・残り時間・取れるかどうか・得点）：いつも画面の上に */
+.gstat {
+  position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); z-index: 20;
+  display: flex; align-items: center; gap: 4px 12px; height: 44px; padding: 0 10px; margin: 0 -2px;
+  background: #f8f5ef; border-bottom: 1.5px solid rgba(61,57,53,.14);
+  font-size: .86rem; font-weight: 700; white-space: nowrap; overflow: hidden;
+}
+.gstat:empty { display: none; }
+.gs-prog { color: #6f655c; font-variant-numeric: tabular-nums; }
+.gs-stage { padding: 1px 10px; border-radius: 999px; background: #e9e2d6; }
+.gs-stage.st-read { background: #8797b3; color: #f8f5ef; }
+.gs-stage.st-grab, .gs-stage.st-retry { background: #cf613e; color: #f8f5ef; }
+.gs-stage.st-think { background: #e0a07f; }
+.gs-stage.st-discuss { background: #faebce; }
+.gs-stage rt { color: inherit; }
+.gs-left { font-variant-numeric: tabular-nums; }
+.gs-can.ok { color: #3d3935; }
+.gs-can.no { color: #cf613e; }
+.gs-score { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 420px) { .gstat { gap: 4px 8px; padding: 0 6px; font-size: .78rem; } .gs-stage { padding: 1px 7px; } }
+/* 帯の下に、読み札・得点のまとまり（いままでどおり固定） */
+.cpu-head { top: calc(62px + 44px + env(safe-area-inset-top, 0px)); }
+.mp-talk-top, .mp-talk.mp-talk-top { top: calc(62px + 50px + env(safe-area-inset-top, 0px)); }
+/* スマホの縦向き：得点は帯に出ているので、大きな得点の行は省いて札の場を広く */
+@media (max-width: 599px) and (min-height: 601px) { .cpu-game .cpu-head .vs { display: none; } }
+
+/* 答えのあとの文化の知識 */
+.know { margin-top: 4px; padding: 8px 12px; border-radius: 12px; background: #faebce; text-align: left; max-height: 34vh; overflow: auto; }
+.know-h { margin: 0; font-weight: 700; }
+.know-c { margin-left: .4em; font-size: .85em; color: #6f655c; }
+.know-t { margin: 4px 0 0; font-size: .95rem; line-height: 1.95; }
+.know-next { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+/* 札を大きく見る窓（ゲームは止めない） */
+.peek {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  padding: max(10px, env(safe-area-inset-top, 0px)) 10px max(10px, env(safe-area-inset-bottom, 0px));
+  background: rgba(61,57,53,.55); overscroll-behavior: contain;
+}
+.peek-box {
+  width: min(560px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 12px 14px; border-radius: 18px; background: #f8f5ef; box-shadow: 0 16px 40px rgba(0,0,0,.25);
+}
+.peek-top { display: flex; align-items: center; gap: 6px; }
+.peek .peek-stat { position: static; flex: 1; min-width: 0; height: auto; min-height: 40px; margin: 0; padding: 0; border: 0; background: none; flex-wrap: wrap; white-space: normal; }
+.peek-x { flex: none; width: 44px; height: 44px; font-size: 1.7rem; line-height: 1; }
+.peek-stage { position: relative; display: flex; justify-content: center; touch-action: pan-y; }
+.peek-card { width: min(100%, calc((100vh - 250px) / 1.42)); min-width: 160px; }
+@supports (height: 100dvh) { .peek-card { width: min(100%, calc((100dvh - 250px) / 1.42)); } }
+.peek-nav {
+  all: unset; position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px;
+  display: grid; place-items: center; font-size: 2rem; line-height: 1; color: #3d3935; cursor: pointer;
+  background: rgba(248,245,239,.9); border-radius: 10px; box-shadow: 0 1px 4px rgba(61,57,53,.3);
+}
+.peek-nav.prev { left: 0; }
+.peek-nav.next { right: 0; }
+.peek-nav:focus-visible, .peek-x:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.peek-cap { margin: 0; text-align: center; font-weight: 700; }
+.peek-n { margin-left: 6px; font-weight: 400; font-size: .85em; color: #6f655c; }
+.peek-take { width: 100%; min-height: 52px; }
+.peek-take:disabled { opacity: .45; }
+/* 読み上げなし：読み句を1文字ずつ表示（全部出たら読み終わり） */
+.rv { opacity: 0; transition: opacity .12s; }
+.rv.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .rv { transition: none; } }
+/* 話し合いの札「を」「ん」を2枚ならべる */
+.stage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: min(100%, 520px); }
+.stage-pair .stage-card { width: 100%; }
+.stage-pair:has(> .stage-card:only-child) { grid-template-columns: minmax(0, 300px); justify-content: center; }
+
+/* =========================================================
+   細く均等な枠線（全体）：太い枠・上だけの太い帯・かたい影をやめ、1.5px の同じ太さにそろえる
+   色・配置はそのまま。キーボード操作の目印（:focus-visible の 3px）と、切手の飾り枠は変えない
+   ========================================================= */
+body:not(.is-home) .site-header { border-bottom: 1.5px solid #cf613e; }
+.site-header { border-bottom-width: 1.5px; border-bottom-style: solid; }
+.site-footer, body:not(.is-home) .site-footer { border-top: 1.5px solid rgba(61,57,53,.35); }
+/* 上だけ太い帯だった箱 → 4辺とも同じ細い線 */
+.panel, .entry-card, .io, .text-block, .reader, .stage-yomi {
+  border: 1.5px solid rgba(207,97,62,.55); border-top-width: 1.5px;
+}
+.discuss-q { border: 1.5px solid var(--gold); }
+/* ボタン・入力・選択肢 */
+.btn, .icon-btn, .chip, .opt span, .score .s, .input, .select, .textarea, .kana-btn, .fab-help,
+.mp-slot, .mp-kick, .gal-arrow, .mode-tag, .vs .avatar, .mp-avatar, .pick, .pick-tick {
+  border-width: 1.5px;
+}
+.mode-card, .entry-card { border-width: 1.5px; box-shadow: 0 4px 14px rgba(61,57,53,.10); }
+.mp-code-wrap { border: 1.5px dashed var(--line); }
+.slot .empty, .gal-empty .gal-pic { border-width: 1.5px; }
+.gd-links { border-top: 1.5px solid var(--line); }
+.gal-howto { border-bottom-width: 1.5px; }
+.mp-sub { border-left-width: 1.5px; }
+.pick.on { box-shadow: none; }
+/* 得点・順位：左の太い色帯とかたい影 → 細い色の枠だけ */
+.mp-score, .mp-score.me { border-width: 1.5px; box-shadow: none; }
+@media (max-width: 599px) { .mp-score { border-width: 1.5px; border-left-width: 1.5px; box-shadow: none; } }
+.mp-rank li { border-width: 1.5px; }
+.mp-rank li.first { box-shadow: 0 4px 14px rgba(61,57,53,.14); }
+/* 札の一覧の大きなボタン・吹き出し：かたい影 → やわらかい影 */
+.gal-pill { border: 1.5px solid #3d3935; box-shadow: 0 4px 14px rgba(61,57,53,.18); }
+.gal-pill:active { box-shadow: 0 2px 6px rgba(61,57,53,.18); }
+@media (hover: hover) { .gal-pill:hover { box-shadow: 0 8px 20px rgba(61,57,53,.2); } }
+.gal-tip { border-width: 1.5px; box-shadow: 0 8px 24px rgba(61,57,53,.14); }
+.gal-tip::after { border-right-width: 1.5px; border-bottom-width: 1.5px; }
+.video-placeholder .play { border-width: 1.5px; }
+.mp-score.me { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+.mp-score .mp-avatar { border-width: 1.5px; }
+/* 横向きのスマホなど背の低い画面：拡大の窓は「札｜題名とボタン」の横ならび（ボタンが画面の外に出ないように） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .peek-box { width: min(760px, 100%); display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 14px; row-gap: 6px; align-items: start; }
+  .peek-top { grid-column: 1 / -1; }
+  .peek-stage { grid-column: 1; grid-row: 2 / 4; }
+  .peek-card { width: calc((100vh - 96px) / 1.42); min-width: 0; }
+  .peek-cap { grid-column: 2; grid-row: 2; align-self: center; }
+  .peek-foot { grid-column: 2; grid-row: 3; }
+}
+@supports (height: 100dvh) { @media (orientation: landscape) and (max-height: 560px) { .peek-card { width: calc((100dvh - 96px) / 1.42); } } }
