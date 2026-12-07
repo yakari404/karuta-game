@@ -1461,3 +1461,35 @@ html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
 .mp-talk.over rt { color: #f8f5ef; }
 .btn.pulse { animation: cue-pulse .9s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .btn.pulse { animation: none; } }
+
+/* ===== 札一覧の種類ボタン（すべて・通常札・特別札・自由札）：スマホでも 1 行に収める ===== */
+@media (max-width: 599px) {
+  .filter-bar { flex-wrap: nowrap; gap: 6px; }
+  .filter-bar .chip { flex: 0 1 auto; min-width: 0; white-space: nowrap; padding-left: 10px; padding-right: 10px; font-size: clamp(.7rem, 3.5vw, .9rem); }
+}
+@media (max-width: 359px) { .filter-bar { gap: 4px; } .filter-bar .chip { padding-left: 7px; padding-right: 7px; font-size: .68rem; } }
+
+/* ===== 話し合いの時間：回転式の数字選び（ホイール） ===== */
+.talk-set { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 6px; }
+.talk-label { font-weight: 700; }
+.wheel { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 6px; border: 1px solid #3d3935; border-radius: 16px; background: #f8f5ef; outline: none; }
+.wheel:focus-visible { box-shadow: 0 0 0 3px #faebce, 0 0 0 5px #3d3935; }
+.wheel-win { position: relative; width: 64px; height: 132px; overflow: hidden; perspective: 260px; }
+/* まん中の帯（選ばれる位置） */
+.wheel-win::before { content: ""; position: absolute; left: 2px; right: 2px; top: 44px; height: 44px; border-radius: 10px; background: #faebce; border-top: 1px solid #cf613e; border-bottom: 1px solid #cf613e; pointer-events: none; }
+/* 上下を薄くして、回っている感じに */
+.wheel-win::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#f8f5ef 0%, rgba(248,245,239,0) 32%, rgba(248,245,239,0) 68%, #f8f5ef 100%); }
+.wheel-list { position: relative; height: 132px; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 44px 0; box-sizing: border-box; touch-action: pan-y; }
+.wheel-list::-webkit-scrollbar { display: none; }
+.wheel-item { height: 44px; line-height: 44px; text-align: center; scroll-snap-align: center; font-size: 1.6rem; font-weight: 700; color: #3d3935; font-variant-numeric: tabular-nums; cursor: pointer; user-select: none; -webkit-user-select: none; transform-origin: center; }
+.wheel-item.on { color: #cf613e; }
+.wheel-unit { font-weight: 700; font-size: 1.05rem; color: #3d3935; }
+.wheel.is-disabled { opacity: .75; }
+.wheel.is-disabled .wheel-list { overflow: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .wheel-item { transform: none !important; } }
+
+/* ===== 話し合いの残り時間（MM:SS） ===== */
+.mp-talk.soon b { color: #cf613e; }
+.mp-talk-note { text-align: center; margin-top: 6px; }
+.mp-talk-top { margin: 0 0 14px; position: sticky; top: 70px; z-index: 5; box-shadow: 0 4px 12px rgba(61,57,53,.12); }
+@media (max-width: 599px) { .mp-talk-top { top: 64px; padding: 8px 12px; } .mp-talk-top b { font-size: 1.7rem; } }
