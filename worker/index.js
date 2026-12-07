@@ -4,12 +4,14 @@
  * ・ページ（public/ の HTML/CSS/JS/画像）は静的アセットとして配信（Worker は呼ばれず無料枠を使わない）
  * ・/api/new             … 新しいルームコードを返す
  * ・/api/room/<CODE>/ws  … そのルームの WebSocket（Durable Object「KarutaRoom」）
+ * ・/media/<名前>.mp4     … 遊び方の動画。iPhone・iPad の Safari が必要とする部分読み込み（Range）に答える（media.js）
  *
  * Durable Object は SQLite 版（無料プランで使える）＋ WebSocket Hibernation API。
  * 待っている間はメモリから外れて（休眠して）料金がかからず、メッセージが来ると自動で起きる。
  * 起きたときは保存しておいた状態（storage）と、接続に付けた pid（attachment）から元に戻す。
  */
 import { RoomCore, newRoomCode, validCode } from "./room-core.js";
+import { MEDIA, serveMedia } from "./media.js";
 
 export default {
   async fetch(request, env) {
@@ -27,6 +29,7 @@ export default {
       headers.set("x-room-code", code);
       return stub.fetch(new Request("https://room/ws", { headers }));
     }
+    if (MEDIA.test(url.pathname)) return serveMedia(request, (p) => env.ASSETS.fetch(new Request(new URL(p, url))));
     if (url.pathname.startsWith("/api/")) return new Response("not found", { status: 404 });
     return env.ASSETS.fetch(request);
   }

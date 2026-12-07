@@ -20,6 +20,9 @@ const EMPTY_ROOM_MS = 30 * 60 * 1000; // 全員いなくなったルームを片
 const COLORS = ["#cf613e", "#8797b3", "#3d3935", "#e0a07f", "#5f6879", "#b8a58e"]; // 陶紅・霧青・深炭茶と、その間の色（陶紅＋暖米、霧青＋深炭茶、暖米＋深炭茶）
 const NORMAL_IDS = Array.from({ length: 44 }, (_, i) => String(i + 1).padStart(2, "0"));
 const SPECIAL_IDS = ["45", "46"];
+const COUNTS = [10, 20, 30, 44];          // 札の数（普通札）
+const TALK_MINUTES = [1, 2, 3, 4, 5];     // 話し合いの時間（分）
+const TALK_DEFAULT = 3;
 export const MAX_IMAGE_CHARS = 450000;
 
 function shuffle(a) {
@@ -47,7 +50,7 @@ export class RoomCore {
     this.dirtyFree = new Set(); // 自由札を保存し直す必要がある人
     this.players = [];
     this.hostPid = null;
-    this.settings = { count: 10, special: true, free: true, voice: "all", place: "end", talk: 0 };
+    this.settings = { count: 10, special: true, free: true, voice: "all", talk: TALK_DEFAULT };
     this.phase = "lobby";
     this.timers = [];         // { id, at, kind, arg }
     this.tid = 0;
@@ -71,7 +74,16 @@ export class RoomCore {
       if (data[k] !== undefined) r[k] = data[k];
     }
     r.players = (data.players || []).map((p) => Object.assign({}, p, { online: false, free: (freeByPid && freeByPid[p.pid]) || [] }));
+    r.settings = RoomCore.cleanSettings(r.settings);
     return r;
+  }
+  /* 保存されていた設定（古い版のものも）を、今使える値だけにそろえる */
+  static cleanSettings(s) {
+    s = Object.assign({ count: 10, special: true, free: true, voice: "all", talk: TALK_DEFAULT }, s || {});
+    if (!COUNTS.includes(s.count)) s.count = 10;
+    if (!TALK_MINUTES.includes(s.talk)) s.talk = TALK_DEFAULT;
+    delete s.place;
+    return s;
   }
 
   resetGame() {
@@ -79,6 +91,7 @@ export class RoomCore {
     this.i = -1; this.round = null; this.freeUsed = []; this.took = {};
     if (this.roundTimer) this.clear(this.roundTimer);
     this.roundTimer = null;
+    this.clearKind("talk");
   }
 
   /* ---------- 名前付きタイマー ---------- */
@@ -113,6 +126,8 @@ export class RoomCore {
   fire(t) {
     if (t.kind === "round") { if (this.round && this.round.n === t.arg && !this.round.over && this.phase === "play") this.timeUp(false); }
     else if (t.kind === "next") { if (this.round && this.round.n === t.arg) this.next(); }
+    // 話し合いの時間が終わった：その話し合いの札のままなら、全員そろって次の札へ（同じ札で二度動かない）
+    else if (t.kind === "talk") { if (this.phase === "discuss" && this.round && this.round.n === t.arg) this.next(); }
     else if (t.kind === "leave") {
       const q = this.player(t.arg);
       if (q && !q.online && this.phase === "lobby") {
@@ -176,7 +191,7 @@ export class RoomCore {
       case "settings": if (isHost && this.phase === "lobby") this.setSettings(m); break;
       case "start": if (isHost && this.phase === "lobby") this.start(conn); break;
       case "take": this.take(pid, str(m.id, 12)); break;
-      case "next": if (isHost && this.phase === "discuss") this.next(); break;
+      case "next": if (isHost && this.phase === "discuss" && (m.n === undefined || m.n === this.i)) this.next(); break;   // 話し合いを早めに終える（古い押しまちがいは無視）
       case "lobby": if (isHost && this.phase === "end") this.toLobby(); break;
       case "end": if (isHost && this.phase !== "lobby") this.finish(); break;
       case "kick": if (isHost && this.phase === "lobby") this.kick(str(m.pid, 40)); break;
@@ -274,12 +289,11 @@ export class RoomCore {
 
   setSettings(m) {
     const s = this.settings;
-    if ([10, 20, 44].includes(Number(m.count))) s.count = Number(m.count);
+    if (COUNTS.includes(Number(m.count))) s.count = Number(m.count);
     if (typeof m.special === "boolean") s.special = m.special;
     if (typeof m.free === "boolean") s.free = m.free;
     if (["all", "host", "none"].includes(m.voice)) s.voice = m.voice;
-    if (["end", "middle"].includes(m.place)) s.place = m.place;             // 特別札（を・ん）を出すところ：最後／途中
-    if ([0, 1, 2, 3, 4, 5].includes(Number(m.talk))) s.talk = Number(m.talk); // 話し合いの時間（分）。0 = 時間を決めない
+    if (TALK_MINUTES.includes(Number(m.talk))) s.talk = Number(m.talk);       // 話し合いの時間（1〜5分）
     this.broadcast();
   }
 
@@ -301,17 +315,10 @@ export class RoomCore {
     const normal = shuffle(NORMAL_IDS).slice(0, s.count);
     this.freeUsed = s.free ? this.freePool().used.map((c) => c.id) : [];
     const deck = shuffle(normal.concat(this.freeUsed));
-    // 特別札（を・ん）は話し合いの札。「最後」ならいちばん最後にまとめて、「途中」なら 5 枚目より後に間をあけて入れる
-    if (s.special) {
-      const sp = shuffle(SPECIAL_IDS);
-      if (s.place === "middle" && deck.length > 5) {
-        const len = deck.length, pos = sp.map((_, i) => {
-          const lo = 5 + Math.floor(i * (len - 5) / sp.length), hi = 5 + Math.floor((i + 1) * (len - 5) / sp.length);
-          return lo + Math.floor(Math.random() * Math.max(1, hi - lo));
-        });
-        for (let i = sp.length - 1; i >= 0; i--) deck.splice(pos[i], 0, sp[i]);
-      } else deck.push(...sp);
-    }
+    // 話し合いの札（を・ん のどちらか 1 枚）は、1 回の対戦で 1 回だけ、半分まで進んだところで出す
+    //   10枚 → 5枚目のあと／20枚 → 10枚目のあと／30枚 → 15枚目のあと／44枚 → 22枚目のあと
+    //   山札の決まった位置に 1 枚だけ入れるので、取りまちがい・連打・再読み込み・通信の遅れで二度出ることはない
+    if (s.special) deck.splice(Math.min(s.count / 2, deck.length), 0, shuffle(SPECIAL_IDS)[0]);
     this.deck = deck;
     this.field = shuffle(deck.filter((id) => !SPECIAL_IDS.includes(id)));
     this.next();
@@ -319,12 +326,16 @@ export class RoomCore {
 
   next() {
     if (this.roundTimer) { this.clear(this.roundTimer); this.roundTimer = null; }
+    this.clearKind("talk");
     this.i++;
     if (this.i >= this.deck.length) return this.finish();
     const id = this.deck[this.i];
     if (SPECIAL_IDS.includes(id)) {
+      // 話し合い：時間はサーバーが決めて全員に送る（startedAt と talkMs）。時間になったら全員そろって次の札へ
+      const talk = TALK_MINUTES.includes(this.settings.talk) ? this.settings.talk : TALK_DEFAULT;
       this.phase = "discuss";
-      this.round = { id, special: true, n: this.i, startedAt: this.host.now(), talkMs: (this.settings.talk || 0) * 60000 };
+      this.round = { id, special: true, n: this.i, startedAt: this.host.now(), talkMs: talk * 60000 };
+      this.set("talk", talk * 60000, this.i);
     } else {
       this.phase = "play";
       this.round = { id, locked: [], winner: null, over: false, reveal: false, startedAt: this.host.now(), n: this.i };
@@ -376,6 +387,7 @@ export class RoomCore {
 
   finish() {
     if (this.roundTimer) { this.clear(this.roundTimer); this.roundTimer = null; }
+    this.clearKind("talk");
     if (this.round && this.round.special) this.seen.push(this.round.id);
     this.phase = "end"; this.round = null;
     this.broadcast();
