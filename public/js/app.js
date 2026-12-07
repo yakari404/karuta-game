@@ -186,6 +186,8 @@
         }
         u.rate = opts.rate || 0.9;
         u.onend = done; u.onerror = done;
+        /* 読んでいる位置（対応している端末だけ）→ 進み具合の表示に使う */
+        if (opts.onProgress) u.onboundary = function (e) { if (!finished && typeof e.charIndex === "number") opts.onProgress(Math.min(1, (e.charIndex + (e.charLength || 1)) / text.length)); };
         /* 一部のブラウザで onend が来ない場合の保険 */
         guard = setTimeout(done, estimate(text) * 2.2 + 3000);
         synth.speak(u);
@@ -345,7 +347,7 @@
   function speakBtn(label, attrs) {
     return '<button type="button" class="icon-btn speak-btn" aria-label="' + esc(label) + '" ' + (attrs || "") + ">" + ICON.speaker + "</button>";
   }
-  function speakCard(c, part, btn) {
+  function speakCard(c, part, btn, onProgress) {
     var src = part === "text" ? c.text : c.yomi;
     /* 英語：読み句のあとに札の記号を読む（英語版の札の遊び方どおり） */
     var say = speechText(src);
@@ -354,7 +356,7 @@
     /* 中国語：短韵句のあとに角标を読む。英字は 1 文字ずつ読ませる（KA → K A） */
     if (ZH && part !== "text" && c.kana) say += "……角标，" + code(c.kana).split("").join(" ") + "。";
     var lang = c.type === "free" ? c.lang : EN ? "en-US" : ZH ? "zh-CN" : "ja-JP";
-    function device() { return TTS.speak(say, { btn: btn, lang: lang }); }
+    function device() { return TTS.speak(say, { btn: btn, lang: lang, onProgress: onProgress }); }
     /* 英語・中国語の札（自由札以外）は、録音した音声ファイルを使う */
     /* 録音ファイルをアップロードしたあと（AUDIO_READY = true）だけ使う。
        ないときに「ファイルを探す → なければ端末の声」とすると、タップから時間がたってしまい、
@@ -365,6 +367,55 @@
     return device();
   }
   var AUDIO_V = "1";
+
+  /* ---------------- 読み上げの進み具合と「取れ！」の合図（ロボット対戦・みんなで対戦） ----------------
+     読んでいる間：時間の帯が陶紅でのびる → 終わりが近づくと「もうすぐ読み終わるよ！」
+     読み終わったら：大きく「取れ！」を出し、下の文字も目立たせる */
+  function readMs(c) {   /* だいたいの読み上げ時間（端末の声の速さ 0.9 倍で） */
+    var t = plain(c.yomi).replace(/[\s、。，,.!！?？…/]/g, "");
+    var per = c.type === "free" ? (/[a-z]/i.test(t) ? 75 : /[\u4e00-\u9fff]/.test(t) && !/[\u3040-\u30ff]/.test(t) ? 230 : 150) : EN ? 75 : ZH ? 230 : 150;
+    return 900 + t.length * per + (INTL ? 1800 : 0);   /* 英語・中国語は最後に記号（角标）も読む */
+  }
+  var Cue = (function () {
+    var timers = [];
+    function clear() { timers.forEach(clearTimeout); timers = []; }
+    function setStatus(html, cls) { var st = $("#status"); if (st) { st.className = "status-line " + (cls || ""); st.innerHTML = html; } }
+    /* 読み始め：帯をのばし、終わりの少し前に「もうすぐ」 */
+    function reading(ms, startedAgo) {
+      clear();
+      var tb = $("#tb"); startedAgo = startedAgo || 0;
+      var left = Math.max(300, ms - startedAgo);
+      if (tb) {
+        tb.parentNode.classList.add("is-reading");
+        tb.style.transition = "none"; tb.style.transform = "scaleX(" + Math.min(0.95, startedAgo / ms).toFixed(3) + ")";
+        void tb.offsetWidth;
+        tb.style.transition = "transform " + left + "ms linear"; tb.style.transform = "scaleX(0.95)";
+      }
+      setStatus(ruby(T("読《よ》み上《あ》げ中《ちゅう》…")), "reading");
+      timers.push(setTimeout(function () { setStatus(ruby(T("もうすぐ読《よ》み終《お》わるよ！")), "soon"); }, Math.max(0, left - Math.min(1800, ms * 0.3))));
+    }
+    /* 読み終わり：大きな「取れ！」 */
+    function go() {
+      clear();
+      var tb = $("#tb"); if (tb) tb.parentNode.classList.remove("is-reading");
+      setStatus(ruby(T("さあ、取《と》ろう！")), "go");
+      var old = $(".go-flash"); if (old) old.remove();
+      var f = document.createElement("div"); f.className = "go-flash"; f.setAttribute("aria-hidden", "true");
+      f.innerHTML = "<span>" + ruby(T("取《と》れ！")) + "</span>";
+      document.body.appendChild(f);
+      timers.push(setTimeout(function () { f.remove(); }, 1300));
+    }
+    /* 実際の読み上げ位置がわかる端末：帯と「もうすぐ」を、その位置に合わせる */
+    function progress(frac) {
+      var tb = $("#tb");
+      if (timers.length) clear();   /* 時間の見込みでの表示はやめる */
+      if (tb && tb.parentNode.classList.contains("is-reading")) { tb.style.transition = "transform .25s linear"; tb.style.transform = "scaleX(" + Math.min(0.97, frac).toFixed(3) + ")"; }
+      var st = $("#status");
+      if (frac >= 0.6 && st && !st.classList.contains("soon") && !st.classList.contains("go")) setStatus(ruby(T("もうすぐ読《よ》み終《お》わるよ！")), "soon");
+    }
+    function stop() { clear(); var tb = $("#tb"); if (tb) tb.parentNode.classList.remove("is-reading"); var f = $(".go-flash"); if (f) f.remove(); }
+    return { reading: reading, progress: progress, go: go, stop: stop };
+  })();
 
   /* ---------------- モーダル ---------------- */
   var modal = $("#modal"), modalBody = $("#modalBody"), lastFocus = null, onModalClose = null;
@@ -523,7 +574,7 @@
       T("<li>読まれた札に合う取り札を、だれよりも早く押すと1点です。</li>") +
       T("<li>全部の札が終わったとき、点数がいちばん多い人の勝ちです。</li></ol>") +
       T("<h3>お手つき（まちがえたとき）</h3><p>点数は変わりませんが、その札（いま読まれている札）はもう取れません。全員がお手つきすると、正解が表示されて次の札に進みます。</p>") +
-      T("<h3>特別札（を・ん）</h3><p>ほかの札がすべて終わったあと、最後に出てきます。取り合いをせず、話し合いの画面になります。話し合いが終わったら、ホストが次に進めます。</p>") +
+      T("<h3>特別札（を・ん）</h3><p>取り合いをせず、話し合いの画面になります。出てくるところ（最後／途中）と話し合いの時間（なし・1〜5分）は、ホストがルールで決めます。話し合いが終わったら、ホストが次に進めます。</p>") +
       T("<h3>自由札</h3><p>それぞれが「自由札をつくる」で作った札が、ルームに自動で集まります。同じひらがなの札が重なったときは、先にルームに入った人の札を使います。</p>") +
       T("<h3>読み上げ</h3><table><tr><th>全員の端末</th><td>それぞれの場所から参加するとき</td></tr><tr><th>ホストの端末だけ</th><td>同じ教室でいっしょに遊ぶとき（音が重ならない）</td></tr><tr><th>読み上げない</th><td>文字だけで遊ぶとき</td></tr></table>") +
       T("<p>接続が切れても、自動でつなぎ直します。同じ端末で同じリンクを開くと、続きから参加できます。</p>") },
@@ -606,6 +657,19 @@
           !last.querySelector("div, p, ul, ol, table, button, input, img, svg")) { glue(last); return; }
       var full = visibleText(el).replace(/\s+/g, " ").trim();
       if (full.length < 8) return;
+      /* flex・grid の見出し（アイコン＋文字など）は、そのまま分けると文字が別々の箱になって崩れる。
+         文字の部分（最後の続き）を 1 つの <span> にまとめてから、その中で処理する */
+      var disp = getComputedStyle(el).display;
+      if (/flex|grid/.test(disp)) {
+        var run = [];
+        for (var q = el.lastChild; q; q = q.previousSibling) {
+          if (q.nodeType === 3 || (q.nodeType === 1 && isAtom(q))) run.unshift(q); else break;
+        }
+        if (!run.length) return;
+        var box = document.createElement("span"); box.className = "glue-box";
+        el.insertBefore(box, run[0]); run.forEach(function (x) { box.appendChild(x); });
+        glue(box); return;
+      }
       var cjk = CJK.test(full.slice(-12));
       /* 後ろから、まとめる部分を集める */
       var nodes = [], count = 0, words = 0, splitNode = null, splitAt = 0;
@@ -1037,13 +1101,14 @@
     $("#gdNext").onclick = function () { mv(i + 1); };
   }
 
+  var VIDEO_V = "1";   /* 動画を差しかえたら数字を上げる（ブラウザに古い動画が残らないように） */
   /* ---------- 遊び方（動画＋説明） ---------- */
   function viewHowto() {
     document.title = T("遊び方｜当たり前カルタ");
-    var vid = window.KARUTA_VIDEO_ID;
-    var video = vid
-      ? '<iframe src="https://www.youtube-nocookie.com/embed/' + encodeURIComponent(vid) + T('?playsinline=1&rel=0" title="遊び方動画" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>')
-      : '<div class="video-placeholder"><div class="play" aria-hidden="true">▶</div><b>' + ruby(T("遊《あそ》び方《かた》動画《どうが》は準備中《じゅんびちゅう》です")) + "</b></div>";
+    /* 遊び方の動画：選んだ言語の動画を出す（public/howto-web-ja.mp4・howto-web-en.mp4・howto-web-zh.mp4。表紙は同じ名前の .jpg） */
+    var vname = EN ? "How to play on the web (video)" : ZH ? "网页版玩法说明视频" : "Web版の遊び方（動画）";
+    var video = '<video controls playsinline preload="metadata" poster="howto-web-' + LANG + '.jpg?v=' + VIDEO_V + '" title="' + vname + '" aria-label="' + vname + '">' +
+      '<source src="howto-web-' + LANG + '.mp4?v=' + VIDEO_V + '" type="video/mp4"></video>';
     var tabs = Object.keys(HELP);
     main.innerHTML = '<div class="howto-wrap"><h1 class="page-title">' + ruby(T("遊《あそ》び方《かた》")) + "</h1>" +
       '<section class="section video-wrap" style="margin-top:12px"><div class="video-frame">' + video + "</div></section>" +
@@ -1394,7 +1459,7 @@
       later(next, 400);
     }
 
-    function status(msg, cls) { var s = $("#status"); s.className = "status-line " + (cls || ""); s.innerHTML = msg; }
+    function status(msg, cls) { Cue.stop(); var s = $("#status"); s.className = "status-line " + (cls || ""); s.innerHTML = msg; }
     /* 得点の表示：リードしている側を目立たせ、増減をアニメーションで見せる */
     function setScore(who, delta) {
       $("#sYou").textContent = fmtScore(S.you); $("#sCpu").textContent = fmtScore(S.cpu);
@@ -1436,22 +1501,24 @@
       tbAnim(0);
       var round = S.round;
       if (opt.auto) {
-        status(ruby(T("読《よ》み上《あ》げ中《ちゅう》…")));
-        speakCard(c, "yomi", $("#again")).then(function () {
+        Cue.reading(readMs(c));
+        speakCard(c, "yomi", $("#again"), function (f) { if (round === S.round && !round.readDone) Cue.progress(f); }).then(function () {
           if (!alive || round !== S.round || round.over || round.readDone) return;
           afterRead(round);
         });
       } else {
         /* 読み上げなし：文字を読む時間の分だけ、ロボットが待つ */
         status(ruby(T("読《よ》み句《く》を読《よ》んで、取《と》ろう！")));
-        later(function () { if (round === S.round && !round.over) afterRead(round); }, 1200 + plain(c.yomi).length * 110);
+        var rm = 1200 + plain(c.yomi).length * 110;
+        Cue.reading(rm);
+        later(function () { if (round === S.round && !round.over) afterRead(round); }, rm);
       }
     }
     /* 読み終わってから CPU が動き出す（長い句でも公平に） */
     function afterRead(round) {
       round.readDone = true;
       if (round.over) return;
-      status(ruby(T("さあ、取《と》ろう！")));
+      Cue.go();
       tbAnim(TIMEOUT);
       var L = LEVELS[opt.level];
       later(function () { cpuAct(round); }, rand(L.min, L.max));
@@ -1583,7 +1650,7 @@
     }
 
     setup();
-    return function () { alive = false; clearTimers(); };
+    return function () { alive = false; clearTimers(); Cue.stop(); };
   }
 
   /* =========================================================
@@ -1999,6 +2066,7 @@
     var pid = myPid();
     var ws = null, alive = true, retry = 0, retryTimer = null, S = null, freeMap = {};
     var lastRound = null, lastPhase = null, spoken = null, offset = 0, tick = null, flashT = {};
+    var cue = { key: null, done: false }, cueTimer = null, talkTick = null;   /* 読み上げの合図（この札を読み終えたか） */
 
     if (!myName()) return askName();
     connect();
@@ -2110,7 +2178,7 @@
     }
 
     function renderLobby() {
-      TTS.stop(); clearInterval(tick);
+      TTS.stop(); clearInterval(tick); clearTimeout(cueTimer); clearInterval(talkTick); Cue.stop();
       var host = isHost(), s = S.settings, link = location.origin + location.pathname + "#/room/" + code;
       var slots = [];
       for (var i = 0; i < S.max; i++) {
@@ -2141,6 +2209,16 @@
         "<fieldset><legend>" + ruby(T("札《ふだ》の数《かず》")) + '</legend><div class="opt-row opt-even">' +
         [10, 20, 44].map(function (n) { return '<label class="opt"><input type="radio" name="mcount" value="' + n + '"' + (s.count === n ? " checked" : "") + dis + '><span><b class="opt-c">' + (n === 44 ? ruby(T("全部《ぜんぶ》")) + "<small>44" + ruby(T("枚《まい》")) + "</small>" : n + ruby(T("枚《まい》"))) + "</b></span></label>"; }).join("") + "</div></fieldset>" +
         '<label class="check"><input type="checkbox" id="mSpecial"' + (s.special ? " checked" : "") + dis + "> " + ruby(T("特別札《とくべつふだ》（を・ん）で話《はな》し合《あ》う")) + "</label>" +
+        /* 特別札を使うとき：出すところ（最後／途中）と、話し合いの時間（なし・1〜5分） */
+        (s.special ? '<div class="mp-sub">' +
+          "<fieldset><legend>" + ruby(T("特別札《とくべつふだ》を出《だ》すところ")) + '</legend><div class="opt-row">' +
+          [["end", T("最後《さいご》")], ["middle", T("途中《とちゅう》（5枚目《まいめ》より後《あと》）")]].map(function (v) {
+            return '<label class="opt"><input type="radio" name="mplace" value="' + v[0] + '"' + ((s.place || "end") === v[0] ? " checked" : "") + dis + "><span>" + ruby(v[1]) + "</span></label>";
+          }).join("") + "</div></fieldset>" +
+          "<fieldset><legend>" + ruby(T("話《はな》し合《あ》いの時間《じかん》")) + '</legend><div class="opt-row">' +
+          [[0, T("なし")], [1, T("1分《ぷん》")], [2, T("2分《ふん》")], [3, T("3分《ぷん》")], [4, T("4分《ふん》")], [5, T("5分《ふん》")]].map(function (v) {
+            return '<label class="opt"><input type="radio" name="mtalk" value="' + v[0] + '"' + ((s.talk || 0) === v[0] ? " checked" : "") + dis + "><span>" + ruby(v[1]) + "</span></label>";
+          }).join("") + "</div></fieldset></div>" : "") +
         '<label class="check"><input type="checkbox" id="mFree"' + (s.free ? " checked" : "") + dis + "> " + ruby(T("みんなの自由札《じゆうふだ》を使《つか》う")) + paren(used.length + ruby(T("枚《まい》"))) + "</label>" +
         (used.length ? '<div class="mp-free">' + used.map(function (c) { var o = playerOf(c.owner); return '<button type="button" class="seen-item" data-id="' + esc(c.id) + '">' + face(c, "yomi") + "<span>" + kanaTag(c) + esc(o ? o.name : "") + "</span></button>"; }).join("") + "</div>" : '<p class="hint">' + ruby(T("自由札《じゆうふだ》は、それぞれが「自由札《じゆうふだ》をつくる」で作《つく》った札《ふだ》が自動《じどう》で集《あつ》まります。")) + "</p>") +
         (skipped.length ? '<p class="hint">' + ruby(T("同《おな》じひらがなの札《ふだ》は先《さき》に入《はい》った人《ひと》の札《ふだ》だけ使《つか》います：")) + "<br>" + skipped.join("<br>") + "</p>" : "") +
@@ -2159,7 +2237,9 @@
       if (host) {
         var push = function () {
           var f = $("#mpSet");
-          send({ t: "settings", count: +f.querySelector("input[name=mcount]:checked").value, special: $("#mSpecial").checked, free: $("#mFree").checked, voice: f.querySelector("input[name=mvoice]:checked").value });
+          var pl = f.querySelector("input[name=mplace]:checked"), tk = f.querySelector("input[name=mtalk]:checked");
+          send({ t: "settings", count: +f.querySelector("input[name=mcount]:checked").value, special: $("#mSpecial").checked, free: $("#mFree").checked, voice: f.querySelector("input[name=mvoice]:checked").value,
+            place: pl ? pl.value : (S.settings.place || "end"), talk: tk ? +tk.value : (S.settings.talk || 0) });
         };
         $("#mpSet").addEventListener("change", push);
         $("#mpStart").onclick = function () { unlockSpeech(); send({ t: "start" }); };
@@ -2188,19 +2268,32 @@
       if ($("#mpEnd")) $("#mpEnd").onclick = function () { ask(T("対戦を終わって結果を見ますか？"), T("終える")).then(function (y) { if (y) send({ t: "end" }); }); };
       var r = S.round, c = r && cardOf(r.id);
       if (S.phase === "discuss") {
+        clearTimeout(cueTimer); Cue.stop();
         var seen = (S.seen || []).map(cardOf);
         $("#mpTop").innerHTML = "";
         $("#mpBody").innerHTML = '<div class="discuss">' +
           '<div class="stage-col"><div class="stage-card">' + face(c, "yomi") + "</div></div>" +
           '<div class="stage-col" style="align-items:stretch"><div class="discuss-q"><p style="font-size:.95rem;color:var(--ink-soft);margin-bottom:4px">' + ruby(T("特別札《とくべつふだ》・話《はな》し合《あ》い")) + "</p>" +
           "<h2>" + kanaTag(c) + ruby(c.title) + "</h2><p>" + ruby(c.text) + "</p>" +
-          '<div class="btn-row" style="margin-top:12px">' + speakBtn(T("読み上げる"), 'id="mpSay"') + "</div></div>" +
+          '<div class="btn-row" style="margin-top:12px">' + speakBtn(T("読み上げる"), 'id="mpSay"') + "</div>" +
+          (r.talkMs ? '<div class="mp-talk" id="mpTalk" role="timer" aria-live="off"><span class="mp-talk-l">' + ruby(T("話《はな》し合《あ》いの時間《じかん》")) + '</span><b id="mpTalkT"></b></div>' : "") + "</div>" +
           '<div class="panel"><h3 style="font-size:1rem">' + ruby(T("これまでに出《で》た札《ふだ》")) + paren(seen.length) + "</h3>" +
           (seen.length ? '<div class="seen-list">' + seen.map(function (x) { return '<button type="button" class="seen-item" data-id="' + esc(x.id) + '">' + face(x, "tori") + "<span>" + kanaTag(x) + ruby(x.country || "") + "</span></button>"; }).join("") + "</div>" : "<p>" + ruby(T("まだありません。")) + "</p>") + "</div>" +
           '<div class="mp-start">' + (isHost() ? '<button type="button" class="btn btn-primary btn-lg" id="mpNext">' + ruby(T("話《はな》し合《あ》い終了《しゅうりょう》・次《つぎ》の札《ふだ》へ")) + " →</button>" : '<p class="mp-wait"><span class="spinner" aria-hidden="true"></span>' + ruby(T("話《はな》し合《あ》いが終《お》わったら、ホストが次《つぎ》に進《すす》めます")) + "</p>") + "</div>" +
           "</div></div>";
         $("#mpSay").onclick = function () { speakCard(c, "text", $("#mpSay")); };
         if ($("#mpNext")) $("#mpNext").onclick = function () { send({ t: "next" }); };
+        /* 残り時間（全員の画面で同じ。時間になったら「時間です！」、ホストのボタンを目立たせる） */
+        clearInterval(talkTick);
+        if (r.talkMs) {
+          var talkUpd = function () {
+            var el = $("#mpTalkT"); if (!el || !S || S.phase !== "discuss") { clearInterval(talkTick); return; }
+            var left = Math.ceil((r.talkMs - (Date.now() + offset - r.startedAt)) / 1000);
+            if (left > 0) { var m = Math.floor(left / 60), sec = left % 60; el.textContent = m + ":" + (sec < 10 ? "0" : "") + sec; }
+            else { el.innerHTML = ruby(T("時間です！")); $("#mpTalk").classList.add("over"); if ($("#mpNext")) $("#mpNext").classList.add("pulse"); clearInterval(talkTick); }
+          };
+          talkUpd(); talkTick = setInterval(talkUpd, 500);
+        }
         $$(".seen-item", $("#mpBody")).forEach(function (b) { b.onclick = function () { showDetail(cardOf(b.getAttribute("data-id"))); }; });
         if (spoken !== r.id + ":d" && shouldSpeak()) { spoken = r.id + ":d"; speakCard(c, "text", $("#mpSay")); }
         return;
@@ -2225,13 +2318,30 @@
         var rc = b.getBoundingClientRect(), W = document.documentElement.clientWidth;
         b.style.transformOrigin = (rc.left < W * 0.2 ? "left" : rc.right > W * 0.8 ? "right" : "center") + " " + (rc.bottom > window.innerHeight - 40 ? "bottom" : "center");
       });
-      if (spoken !== r.id + ":" + r.n && shouldSpeak()) { spoken = r.id + ":" + r.n; speakCard(c, "yomi", $("#again")); }
+      /* 読み上げの進み具合 →「取れ！」の合図。この端末で読むときは読み終わりで、読まないときはだいたいの時間で */
+      clearTimeout(cueTimer);
+      var key = r.id + ":" + r.n, ago = Math.max(0, Date.now() + offset - r.startedAt), rms = readMs(c);
+      if (cue.key !== key) { cue = { key: key, done: false }; }
+      if (!cue.done && !r.over && r.locked.indexOf(pid) === -1) {
+        var myCue = cue;
+        var goNow = function () { if (myCue === cue && !myCue.done && S && S.round && S.round.id === r.id && !S.round.over) { myCue.done = true; Cue.go(); timeBar(); } };
+        Cue.reading(rms, ago);
+        if (spoken !== key && shouldSpeak()) {
+          spoken = key;
+          speakCard(c, "yomi", $("#again"), function (f) { if (myCue === cue && !myCue.done) Cue.progress(f); }).then(goNow);
+          cueTimer = setTimeout(goNow, Math.max(rms - ago, 0) + 9000);   /* 読み上げが終わらない端末のための保険 */
+        } else {
+          cueTimer = setTimeout(goNow, Math.max(400, rms - ago));
+        }
+      } else if (spoken !== key && shouldSpeak()) { spoken = key; speakCard(c, "yomi", $("#again")); }
       clearInterval(tick);
       tick = setInterval(timeBar, 200);
     }
 
     function timeBar() {
       var tb = $("#tb"); if (!tb || !S || !S.round || S.phase !== "play") return;
+      if (!S.round.over && cue.key === S.round.id + ":" + S.round.n && !cue.done) return;   /* 読んでいる間は「読み上げの帯」 */
+      tb.style.transition = "";
       var left = S.round.over ? 0 : Math.max(0, 1 - (Date.now() + offset - S.round.startedAt) / S.roundMs);
       tb.style.transform = "scaleX(" + left.toFixed(3) + ")";
     }
@@ -2248,6 +2358,7 @@
       if (!r) return;
       var mine = r.locked.indexOf(pid) !== -1;
       if (r.over) {
+        Cue.stop(); cue.done = true;
         var b = $('.fcard[data-id="' + r.id + '"]', $("#field"));
         var w = r.winner && playerOf(r.winner);
         if (b) {
@@ -2258,8 +2369,11 @@
           st.className = "status-line " + (w && w.pid === pid ? "good" : w ? "bad" : "");
           st.innerHTML = w ? (w.pid === pid ? ruby(T("取《と》れた！ +1点《てん》")) : esc(w.name) + ruby(T(" さんが取《と》りました"))) : ruby(T("だれも取《と》れませんでした。正解《せいかい》は ")) + esc(cardName(cardOf(r.id)));
         }
+      } else if (st && !mine && cue.key === r.id + ":" + r.n && !cue.done) {
+        /* 読み上げ中：「読み上げ中…／もうすぐ」の表示をそのまま */
       } else if (st) {
-        st.className = "status-line " + (mine ? "bad" : "");
+        if (mine) { Cue.stop(); cue.done = true; }
+        st.className = "status-line " + (mine ? "bad" : cue.done && !mine ? "go" : "");
         st.innerHTML = mine ? ruby(T("お手《て》つき！ この札《ふだ》はもう取《と》れません")) : ruby(T("さあ、取《と》ろう！"));
       }
     }
@@ -2283,7 +2397,7 @@
     }
 
     function renderEnd() {
-      TTS.stop(); clearInterval(tick);
+      TTS.stop(); clearInterval(tick); clearTimeout(cueTimer); clearInterval(talkTick); Cue.stop();
       var ranked = S.players.slice().sort(function (a, b) { return b.score - a.score || b.took - a.took; });
       var rank = 0, prev = null;
       ranked.forEach(function (p, i) { if (p.score !== prev) { rank = i + 1; prev = p.score; } p.rank = rank; });
@@ -2320,7 +2434,7 @@
       $$(".seen-item").forEach(function (b) { b.onclick = function () { showDetail(cardOf(b.getAttribute("data-id"))); }; });
     }
 
-    return function () { alive = false; clearInterval(tick); clearTimeout(retryTimer); banner(false); if (ws) try { ws.close(); } catch (e) {} };
+    return function () { alive = false; clearInterval(tick); clearTimeout(retryTimer); clearTimeout(cueTimer); clearInterval(talkTick); Cue.stop(); banner(false); if (ws) try { ws.close(); } catch (e) {} };
   }
 
   window.addEventListener("DOMContentLoaded", route);

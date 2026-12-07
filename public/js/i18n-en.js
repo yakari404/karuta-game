@@ -63,7 +63,6 @@ window.KARUTA_EN = {
  "<li>読まれた札に合う取り札を、だれよりも早く押すと1点です。</li>": "<li>Be the first to press the right matching card to score 1 point.</li>",
  "<li>全部の札が終わったとき、点数がいちばん多い人の勝ちです。</li></ol>": "<li>When all the cards have been played, the highest score wins.</li></ol>",
  "<h3>お手つき（まちがえたとき）</h3><p>点数は変わりませんが、その札（いま読まれている札）はもう取れません。全員がお手つきすると、正解が表示されて次の札に進みます。</p>": "<h3>Wrong picks</h3><p>Your score doesn’t change, but you can’t take that card (the one being read) anymore. If everyone picks wrong, the answer is shown and the next card begins.</p>",
- "<h3>特別札（を・ん）</h3><p>ほかの札がすべて終わったあと、最後に出てきます。取り合いをせず、話し合いの画面になります。話し合いが終わったら、ホストが次に進めます。</p>": "<h3>Discussion cards (WO · N)</h3><p>These come at the very end, after all the other cards. There’s no racing; a discussion screen opens instead. When you’re done talking, the host moves on.</p>",
  "<h3>自由札</h3><p>それぞれが「自由札をつくる」で作った札が、ルームに自動で集まります。同じひらがなの札が重なったときは、先にルームに入った人の札を使います。</p>": "<h3>Free Cards</h3><p>Cards that each player made with “Make a Free Card” are gathered in the room automatically. If two cards share the same code, the card of the player who joined first is used.</p>",
  "<h3>読み上げ</h3><table><tr><th>全員の端末</th><td>それぞれの場所から参加するとき</td></tr><tr><th>ホストの端末だけ</th><td>同じ教室でいっしょに遊ぶとき（音が重ならない）</td></tr><tr><th>読み上げない</th><td>文字だけで遊ぶとき</td></tr></table>": "<h3>Read-aloud</h3><table><tr><th>Every device</th><td>When players join from different places</td></tr><tr><th>Host’s device only</th><td>When everyone plays in the same classroom (no overlapping voices)</td></tr><tr><th>No read-aloud</th><td>When you play with text only</td></tr></table>",
  "<p>接続が切れても、自動でつなぎ直します。同じ端末で同じリンクを開くと、続きから参加できます。</p>": "<p>If the connection drops, it reconnects automatically. Open the same link on the same device to pick up where you left off.</p>",
@@ -388,5 +387,12 @@ window.KARUTA_EN = {
  "点《てん》": " pts",
  "同《おな》じメンバーでもう一度《いちど》": "Play again with the same players",
  "ホストが次《つぎ》の対戦《たいせん》を準備《じゅんび》します": "The host is getting the next game ready.",
- " が取《と》った札《ふだ》": "’s cards"
+ " が取《と》った札《ふだ》": "’s cards",
+ "もうすぐ読《よ》み終《お》わるよ！": "Almost done… get ready!",
+ "取《と》れ！": "GO!",
+ "特別札《とくべつふだ》を出《だ》すところ": "When discussion cards appear",
+ "話《はな》し合《あ》いの時間《じかん》": "Discussion time",
+ "2分《ふん》": "2 min",
+ "4分《ふん》": "4 min",
+ "<h3>特別札（を・ん）</h3><p>取り合いをせず、話し合いの画面になります。出てくるところ（最後／途中）と話し合いの時間（なし・1〜5分）は、ホストがルールで決めます。話し合いが終わったら、ホストが次に進めます。</p>": "<h3>Discussion cards (WO · N)</h3><p>There’s no racing; a discussion screen opens instead. The host chooses in the rules when they appear (at the end or partway through) and how long to talk (no limit or 1–5 min). When you’re done talking, the host moves on.</p>"
 };
