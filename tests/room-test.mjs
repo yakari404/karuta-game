@@ -266,5 +266,48 @@ console.log("自由札：写真・同期・つなぎ直し・休眠（別のル�
   await X2.close(); await Y2.close(); await Z.close();
 }
 
+// ---- 特別札の出すところ（最後／途中）と話し合いの時間（なし・1〜5分） ----
+{
+  const code3 = (await (await worker.fetch(new Request("https://karuta.example/api/new"), env)).json()).code;
+  const H = await connect(code3, "hhhhhhhh-0001", "ホスト", []);
+  const G = await connect(code3, "gggggggg-0002", "ゲスト", []);
+  ok(H.state().settings.place === "end" && H.state().settings.talk === 0, "はじめは「最後」・話し合いの時間なし（これまでと同じ）");
+  await H.send({ t: "settings", count: 20, special: true, free: false, voice: "all", place: "middle", talk: 3 });
+  ok(G.state().settings.place === "middle" && G.state().settings.talk === 3, "ホストが「途中」「3分」にすると全員に届く");
+  await H.send({ t: "settings", count: 20, special: true, free: false, voice: "all", place: "top", talk: 9 });
+  ok(G.state().settings.place === "middle" && G.state().settings.talk === 3, "ありえない値（place:top・talk:9）は受けつけない");
+  await G.send({ t: "settings", count: 20, special: true, free: false, voice: "all", place: "end", talk: 0 });
+  ok(H.state().settings.place === "middle", "ホスト以外は変えられない");
+  const R3 = rooms.get(code3);
+  let middleOk = true, notAllEnd = false;
+  for (let k = 0; k < 30; k++) {   // 途中に入る位置は毎回ちがうので、何回か始めて確かめる
+    await H.send({ t: "start" });
+    const d = (await R3.instance()).core.deck;
+    const pos = ["45", "46"].map((id) => d.indexOf(id)).sort((x, y) => x - y);
+    if (!(d.length === 22 && pos[0] >= 5 && pos[1] > pos[0])) middleOk = false;
+    if (pos[1] < d.length - 1 || pos[0] < d.length - 2) notAllEnd = true;
+    await H.send({ t: "end" }); await H.send({ t: "lobby" });
+  }
+  ok(middleOk, "「途中」：特別札2枚は5枚目より後に入り、全部で22枚");
+  ok(notAllEnd, "「途中」：いつも最後になるわけではない");
+  await H.send({ t: "start" });
+  const core3 = (await R3.instance()).core;
+  let guard = 0;
+  while (core3.phase !== "discuss" && guard++ < 40) core3.next();
+  core3.broadcast();
+  const sd = G.state();
+  ok(sd.phase === "discuss" && sd.round.talkMs === 180000 && typeof sd.round.startedAt === "number", "話し合いの札：3分（180000ms）と始まった時刻が全員に届く");
+  await H.send({ t: "end" }); await H.send({ t: "lobby" });
+  await H.send({ t: "settings", count: 10, special: true, free: false, voice: "all", place: "end", talk: 0 });
+  await H.send({ t: "start" });
+  const d0 = (await R3.instance()).core.deck;
+  ok(["45", "46"].includes(d0.at(-1)) && ["45", "46"].includes(d0.at(-2)), "「最後」に戻すと、特別札はまた山札のいちばん最後");
+  const c4 = (await R3.instance()).core; let g2 = 0;
+  while (c4.phase !== "discuss" && g2++ < 40) c4.next();
+  c4.broadcast();
+  ok(G.state().round.talkMs === 0, "話し合いの時間「なし」：時間を決めない（これまでと同じ）");
+  await H.close(); await G.close();
+}
+
 console.log("\n保存の回数: " + R.ctx.storage.writes + " 回 / 最大の値: " + Math.round(R.ctx.storage.maxValue / 1024) + " KB（上限 2048 KB）");
 console.log("\n合計 " + passed + " 項目 すべて成功");
