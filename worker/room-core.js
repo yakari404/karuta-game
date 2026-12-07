@@ -12,9 +12,19 @@
 
 export const MAX_PLAYERS = 6;
 export const MIN_PLAYERS = 2;
-const ROUND_MS = 25000;         // 1枚の制限時間（読み上げ＋取る時間）
-const NEXT_AFTER_TAKE = 2800;
-const NEXT_AFTER_TIMEOUT = 3200;
+/* 1枚の流れ（全員同じ時刻で、サーバーが決める）
+ *   読み上げ（read）… 読み終わる時刻 openAt まで。このあいだに「札を取る」を押すとフライング
+ *   取る時間（grab）… 30秒。だれかが正しい札を取ったら終わり
+ *   考える時間（think）… 全員が取れなかったら 5秒
+ *   再挑戦（retry）… 30秒（1枚につき1回だけ。お手つきした人ももう一度取れる。フライングした人は取れない）
+ *   答え（over）… 正解と説明（文化の知識）を見せて、少しして次の札へ */
+const GRAB_MS = 30000;
+const THINK_MS = 5000;
+const RETRY_MS = 30000;
+const READ_DEFAULT = 7000;      // 読み上げ時間がわからないときの見込み
+const READ_MIN = 1500, READ_MAX = 20000;
+const NEXT_AFTER_TAKE = 8000;       // 答えと文化の説明を見る時間
+const NEXT_AFTER_TIMEOUT = 8000;
 const LOBBY_GRACE_MS = 20000;   // 待合室で接続が切れた人の席を残しておく時間
 const EMPTY_ROOM_MS = 30 * 60 * 1000; // 全員いなくなったルームを片づけるまでの時間
 const COLORS = ["#cf613e", "#8797b3", "#3d3935", "#e0a07f", "#5f6879", "#b8a58e"]; // 陶紅・霧青・深炭茶と、その間の色（陶紅＋暖米、霧青＋深炭茶、暖米＋深炭茶）
@@ -64,13 +74,13 @@ export class RoomCore {
       players: this.players.map((p) => Object.assign({}, p, { free: undefined })),
       deck: this.deck, field: this.field, gone: this.gone, seen: this.seen, i: this.i,
       round: this.round, freeUsed: this.freeUsed, took: this.took, roundTimer: this.roundTimer,
-      timers: this.timers, tid: this.tid
+      timers: this.timers, tid: this.tid, readMs: this.readMs
     };
   }
   /* data: serialize() の結果、freeByPid: { pid: [自由札] } */
   static restore(data, freeByPid, host) {
     const r = new RoomCore(data.code, host);
-    for (const k of ["hostPid", "settings", "phase", "deck", "field", "gone", "seen", "i", "round", "freeUsed", "took", "roundTimer", "timers", "tid"]) {
+    for (const k of ["hostPid", "settings", "phase", "deck", "field", "gone", "seen", "i", "round", "freeUsed", "took", "roundTimer", "timers", "tid", "readMs"]) {
       if (data[k] !== undefined) r[k] = data[k];
     }
     r.players = (data.players || []).map((p) => Object.assign({}, p, { online: false, free: (freeByPid && freeByPid[p.pid]) || [] }));
@@ -88,7 +98,7 @@ export class RoomCore {
 
   resetGame() {
     this.deck = []; this.field = []; this.gone = []; this.seen = [];
-    this.i = -1; this.round = null; this.freeUsed = []; this.took = {};
+    this.i = -1; this.round = null; this.freeUsed = []; this.took = {}; this.readMs = this.readMs || {};
     if (this.roundTimer) this.clear(this.roundTimer);
     this.roundTimer = null;
     this.clearKind("talk");
@@ -124,7 +134,10 @@ export class RoomCore {
     this.arm();
   }
   fire(t) {
-    if (t.kind === "round") { if (this.round && this.round.n === t.arg && !this.round.over && this.phase === "play") this.timeUp(false); }
+    const live = this.round && this.round.n === t.arg && !this.round.over && this.phase === "play";
+    if (t.kind === "open") { if (live && this.round.stage === "read") this.open(); }
+    else if (t.kind === "round") { if (live && (this.round.stage === "grab" || this.round.stage === "retry")) this.fail(); }
+    else if (t.kind === "think") { if (live && this.round.stage === "think") this.retry(); }
     else if (t.kind === "next") { if (this.round && this.round.n === t.arg) this.next(); }
     // 話し合いの時間が終わった：その話し合いの札のままなら、全員そろって次の札へ（同じ札で二度動かない）
     else if (t.kind === "talk") { if (this.phase === "discuss" && this.round && this.round.n === t.arg) this.next(); }
@@ -177,6 +190,8 @@ export class RoomCore {
 
   send(conn, msg) { try { conn.send(JSON.stringify(msg)); } catch (e) { /* 切断済み */ } }
   sendAll(msg) { const s = JSON.stringify(msg); for (const c of this.conns.keys()) { try { c.send(s); } catch (e) {} } }
+  /* その人の端末（同じ pid のすべての接続）だけに送る：お手つき・フライングは本人だけに知らせる */
+  sendTo(pid, msg) { const s = JSON.stringify(msg); for (const [c, p] of this.conns) { if (p === pid) { try { c.send(s); } catch (e) {} } } }
 
   /* ---------- メッセージ ---------- */
   message(conn, raw) {
@@ -189,7 +204,7 @@ export class RoomCore {
     const isHost = pid === this.hostPid;
     switch (m.t) {
       case "settings": if (isHost && this.phase === "lobby") this.setSettings(m); break;
-      case "start": if (isHost && this.phase === "lobby") this.start(conn); break;
+      case "start": if (isHost && this.phase === "lobby") { this.setReadMs(m.read); this.start(conn); } break;
       case "take": this.take(pid, str(m.id, 12)); break;
       case "next": if (isHost && this.phase === "discuss" && (m.n === undefined || m.n === this.i)) this.next(); break;   // 話し合いを早めに終える（古い押しまちがいは無視）
       case "lobby": if (isHost && this.phase === "end") this.toLobby(); break;
@@ -318,10 +333,23 @@ export class RoomCore {
     // 話し合いの札（を・ん のどちらか 1 枚）は、1 回の対戦で 1 回だけ、半分まで進んだところで出す
     //   10枚 → 5枚目のあと／20枚 → 10枚目のあと／30枚 → 15枚目のあと／44枚 → 22枚目のあと
     //   山札の決まった位置に 1 枚だけ入れるので、取りまちがい・連打・再読み込み・通信の遅れで二度出ることはない
-    if (s.special) deck.splice(Math.min(s.count / 2, deck.length), 0, shuffle(SPECIAL_IDS)[0]);
+    //   「を」「ん」の2枚は、この1回の話し合いの時間に続けて出す（山札には話し合いの印として1つだけ入れる）
+    if (s.special) deck.splice(Math.min(s.count / 2, deck.length), 0, SPECIAL_IDS[0]);
     this.deck = deck;
     this.field = shuffle(deck.filter((id) => !SPECIAL_IDS.includes(id)));
     this.next();
+  }
+
+  /* ホストの端末が見込んだ「札ごとの読み上げ時間」。全員この時間で読み終わり（取れる時刻）をそろえる */
+  setReadMs(read) {
+    this.readMs = {};
+    if (!read || typeof read !== "object") return;
+    let n = 0;
+    for (const k of Object.keys(read)) {
+      if (n >= 200 || !/^[A-Za-z0-9_-]{1,12}$/.test(k)) continue;
+      const v = Number(read[k]);
+      if (Number.isFinite(v)) { this.readMs[k] = Math.round(Math.min(READ_MAX, Math.max(READ_MIN, v))); n++; }
+    }
   }
 
   next() {
@@ -334,12 +362,14 @@ export class RoomCore {
       // 話し合い：時間はサーバーが決めて全員に送る（startedAt と talkMs）。時間になったら全員そろって次の札へ
       const talk = TALK_MINUTES.includes(this.settings.talk) ? this.settings.talk : TALK_DEFAULT;
       this.phase = "discuss";
-      this.round = { id, special: true, n: this.i, startedAt: this.host.now(), talkMs: talk * 60000 };
+      this.round = { id, ids: SPECIAL_IDS.slice(), special: true, n: this.i, startedAt: this.host.now(), talkMs: talk * 60000 };
       this.set("talk", talk * 60000, this.i);
     } else {
       this.phase = "play";
-      this.round = { id, locked: [], winner: null, over: false, reveal: false, startedAt: this.host.now(), n: this.i };
-      this.roundTimer = this.set("round", ROUND_MS, this.i);
+      const now = this.host.now(), read = this.readMs[id] || READ_DEFAULT;
+      this.round = { id, locked: [], early: [], winner: null, over: false, reveal: false, startedAt: now, n: this.i,
+        stage: "read", openAt: now + read, stageEnd: now + read, retried: false };
+      this.roundTimer = this.set("open", read, this.i);
     }
     this.broadcast();
   }
@@ -355,8 +385,16 @@ export class RoomCore {
     if (r.locked.includes(pid)) return;
     if (!this.field.includes(id) || this.gone.includes(id)) return;
     const p = this.player(pid); if (!p) return;
+    if (r.stage === "think") return;                  // 考える時間：まだ押せない（押しても何も起きない）
+    if (r.stage === "read") {
+      // フライング：読み終わる前に「札を取る」を押した。正しい札でも取れず、この札（再挑戦も）はもう取れない
+      r.locked.push(pid); (r.early = r.early || []).push(pid);
+      this.sendTo(pid, { t: "event", kind: "early", pid });   // 選んだ札の正誤は判定も公開もしない
+      this.broadcast();
+      return;
+    }
     if (id === r.id) {
-      r.over = true; r.winner = pid;
+      r.over = true; r.winner = pid; r.stage = "over";
       p.score += 1; p.took += 1;
       this.gone.push(id); this.seen.push(id); this.took[id] = pid;
       this.sendAll({ t: "event", kind: "take", pid, id });
@@ -364,16 +402,45 @@ export class RoomCore {
     } else {
       // まちがい：点数は変わらない。その札（いま読まれている札）はもう取れない
       r.locked.push(pid); p.miss += 1;
-      this.sendAll({ t: "event", kind: "wrong", pid, id });
-      if (this.allLocked()) { this.timeUp(true); return; }
+      this.sendTo(pid, { t: "event", kind: "wrong", pid });   // どの札をまちがえたかは、ほかの人には送らない
+      if (this.allLocked()) { this.fail(); return; }
     }
+    this.broadcast();
+  }
+
+  /* 読み終わり：全員同時に取れるようになる（30秒） */
+  open() {
+    const r = this.round, now = this.host.now();
+    r.stage = "grab"; r.openAt = now; r.stageEnd = now + GRAB_MS;   // 実際に取れるようになった時刻（全員同じ）
+    this.roundTimer = this.set("round", GRAB_MS, r.n);
+    if (this.allLocked()) return this.fail();         // 全員フライングしていた
+    this.broadcast();
+  }
+  /* だれも正しい札を取れなかった：1回目なら 5秒考えて再挑戦。2回目（またはもう取れる人がいない）なら答え */
+  fail() {
+    const r = this.round;
+    if (!r || r.over) return;
+    if (this.roundTimer) { this.clear(this.roundTimer); this.roundTimer = null; }
+    const early = r.early || [];
+    const canRetry = !r.retried && this.online().some((p) => !early.includes(p.pid));
+    if (!canRetry) return this.timeUp(r.stage !== "retry" || this.allLocked());
+    r.stage = "think"; r.stageEnd = this.host.now() + THINK_MS;
+    this.sendAll({ t: "event", kind: "think", id: null });
+    this.roundTimer = this.set("think", THINK_MS, r.n);
+    this.broadcast();
+  }
+  retry() {
+    const r = this.round;
+    r.stage = "retry"; r.retried = true; r.stageEnd = this.host.now() + RETRY_MS;
+    r.locked = (r.early || []).slice();               // お手つきした人はもう一度。フライングした人はそのまま
+    this.roundTimer = this.set("round", RETRY_MS, r.n);
     this.broadcast();
   }
 
   timeUp(allWrong) {
     const r = this.round;
     if (!r || r.over) return;
-    r.over = true; r.reveal = true;
+    r.over = true; r.reveal = true; r.stage = "over";
     this.gone.push(r.id); this.seen.push(r.id); this.took[r.id] = null;
     this.sendAll({ t: "event", kind: allWrong ? "allwrong" : "timeout", id: r.id });
     this.after(NEXT_AFTER_TIMEOUT);
@@ -410,7 +477,7 @@ export class RoomCore {
       settings: this.settings, deckLen: this.deck.length, i: this.i,
       round: this.round, field: this.field, gone: this.gone, seen: this.seen, took: this.took,
       freeUsed: this.phase === "lobby" ? pool.used.map((c) => c.id) : this.freeUsed,
-      freeSkipped: pool.skipped, max: MAX_PLAYERS, min: MIN_PLAYERS, now: this.host.now(), roundMs: ROUND_MS
+      freeSkipped: pool.skipped, max: MAX_PLAYERS, min: MIN_PLAYERS, now: this.host.now(), grabMs: GRAB_MS, thinkMs: THINK_MS, retryMs: RETRY_MS
     };
   }
   broadcast() { this.sendAll(this.snapshot()); }
