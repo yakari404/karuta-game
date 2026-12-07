@@ -1426,5 +1426,38 @@ html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
    .glue（app.js がつける）：最後の 4 文字／2 語を途中で改行させない。
    text-wrap: pretty / balance：対応ブラウザでは行の長さもそろえる */
 .glue { white-space: nowrap; }
-p, li, dd, td, th, figcaption, summary, .notice, .hint, .toast { text-wrap: pretty; }
-h1, h2, h3, h4, .gal-cap b, .gal-cap small, figcaption, .badge { text-wrap: balance; }
+/* text-wrap: pretty / balance は使わない：Safari で、ボタンの横の見出し（授業モードなど）が
+   必要以上に細く計算され、「授業モー／ド」のように折り返してしまうため。改行の調整は .glue（app.js）だけで行う */
+.page-head .page-title { flex: 1 1 auto; }
+
+/* ===== 読み上げの合図（ロボット対戦・みんなで対戦） ===== */
+/* 読んでいる間：帯が陶紅でのびる */
+.timebar.is-reading > i { background: #cf613e; }
+/* 読み上げ中／もうすぐ／取ろう！ の文字 */
+.status-line.reading { color: var(--ink-soft, #3d3935); }
+.status-line.soon { display: inline-block; justify-self: center; margin: 0 auto; padding: 2px 14px; border-radius: 999px; background: #8797b3; color: #f8f5ef; animation: cue-pulse .9s ease-in-out infinite; }
+.status-line.go { display: inline-block; margin: 0 auto; padding: 3px 18px; border-radius: 999px; background: #cf613e; color: #f8f5ef; font-size: 1.15em; animation: cue-pop .35s ease-out; }
+.status-line.soon rt, .status-line.go rt { color: #f8f5ef; }
+@keyframes cue-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes cue-pop { 0% { transform: scale(.6); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+/* 読み終わった瞬間の大きな「取れ！」 */
+.go-flash { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 900; }
+.go-flash > span {
+  font-weight: 900; font-size: clamp(3rem, 14vw, 7.5rem); line-height: 1; color: #f8f5ef; background: #cf613e;
+  border: 4px solid #3d3935; border-radius: 28px; padding: .18em .5em .22em; box-shadow: 0 10px 0 #3d3935;
+  animation: go-flash 1.25s cubic-bezier(.2,.9,.3,1.2) forwards;
+}
+.go-flash rt { font-size: .22em; color: #f8f5ef; }
+@keyframes go-flash { 0% { opacity: 0; transform: scale(.4) rotate(-6deg); } 18% { opacity: 1; transform: scale(1.08) rotate(2deg); } 30% { transform: scale(1) rotate(0); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .go-flash > span, .status-line.soon, .status-line.go { animation: none; } }
+
+/* ===== みんなで対戦：特別札の設定と、話し合いの残り時間 ===== */
+.mp-sub { margin: 4px 0 8px 30px; padding-left: 12px; border-left: 3px solid #faebce; }
+.mp-sub fieldset { margin-top: 8px; }
+.mp-talk { display: flex; align-items: baseline; justify-content: center; gap: 12px; margin-top: 14px; padding: 10px 14px; border-radius: 14px; background: #faebce; color: #3d3935; }
+.mp-talk-l { font-weight: 700; font-size: .95rem; }
+.mp-talk b { font-size: 2rem; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.mp-talk.over { background: #cf613e; color: #f8f5ef; }
+.mp-talk.over rt { color: #f8f5ef; }
+.btn.pulse { animation: cue-pulse .9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .btn.pulse { animation: none; } }
