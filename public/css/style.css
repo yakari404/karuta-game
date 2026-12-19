@@ -2930,3 +2930,81 @@ body:not(.is-home) .vs .side.bot { border-radius: 0 15px 15px 0; }
 :root body .hl .hl-track { align-items: flex-start; }
 :root body .hl-view { transition: height .45s cubic-bezier(.22, .61, .36, 1); }
 @media (prefers-reduced-motion: reduce) { :root body .hl-view { transition: none; } }
+
+/* =========================================================
+   2026-12-19 その24
+   ① 授業モード：左（読み句）と右（取り札の説明）の枠を同じ幅・同じ高さ・同じ位置に（左右対称）
+      取り札を見る前の右側は、点線の空き枠（？）を出して左右のバランスを保つ
+   ② 首页の左右ボタン：押す・乗せたときに矢印が消えないように（米白の地＋炭棕の矢印、押すと少し沈む）
+   ========================================================= */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 520px) {
+  :root body .stage:has(> .stage-col > .stage-yomi) { grid-template-rows: auto auto auto; row-gap: 0; align-items: stretch; }
+  :root body .stage:has(> .stage-col > .stage-yomi) > .stage-col {
+    display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; justify-items: center; align-items: start; row-gap: 14px;
+  }
+  :root body .stage:has(> .stage-col > .stage-yomi) > .stage-col > :is(.stage-yomi, .stage-tori-text) {
+    width: 100%; box-sizing: border-box; align-self: stretch; margin: 0;
+  }
+  :root body .stage .stage-yomi { display: flex; flex-direction: column; justify-content: center; border-top-width: 1px; }
+  :root body .stage .stage-tori-text[hidden] {
+    display: flex !important; align-items: center; justify-content: center; min-height: 100%;
+    background: transparent; border: 1.5px dashed rgba(61, 57, 53, .3); box-shadow: none;
+  }
+  :root body .stage .stage-tori-text[hidden] > * { display: none; }
+  :root body .stage .stage-tori-text[hidden]::before {
+    content: "?"; font-family: "Anton", "Impact", "Arial Narrow", sans-serif; font-size: 2.2rem; line-height: 1; color: rgba(61, 57, 53, .3);
+  }
+}
+
+body.is-home .gal-arrow { transition: background .2s, color .2s, transform .12s, box-shadow .2s; }
+body.is-home .gal-arrow svg, body.is-home .gal-arrow * { color: inherit; stroke: currentColor; }
+@media (hover: hover) {
+  body.is-home .gal-arrow:hover { background: #f8f5ef; color: #3d3935; border-color: #3d3935; box-shadow: 0 12px 24px -12px rgba(30, 20, 15, .55); }
+}
+body.is-home .gal-arrow:active { transform: scale(.9); background: #f8f5ef; color: #3d3935; border-color: #3d3935; box-shadow: 0 4px 10px -6px rgba(30, 20, 15, .6); }
+body.is-home .gal-arrow:focus-visible { outline: 3px solid #f8f5ef; outline-offset: 3px; }
+/* 答えの板：中身のない部品（読み込みに失敗した絵など）は出さない */
+.know .know-cards:empty, .know .know-cards img[data-broken], .know :is(button, span, div):empty:not(.know-tg):not(.know-body) { display: none; }
+/* 読み札の句は1行（JS が文字の大きさを合わせる） */
+:root body .stage-yomi, :root body #rText { white-space: nowrap; overflow: hidden; }
+:root body .stage-yomi .line, :root body #rText .line { display: inline; white-space: nowrap; }
+:root body .stage-yomi .line + .line, :root body #rText .line + .line { margin-left: .6em; }
+:root body .stage-yomi .line:first-child { margin-left: 0; }
+:root body .stage .stage-yomi { align-items: center; }
+
+/* =========================================================
+   2026-12-19 その25：遊び方は「めくらない」。短い項目を一覧で一度に見せる
+   各項目＝左に番号、右に太い見出し＋1行の説明。パソコンは2列、スマホは1列
+   ========================================================= */
+:root body .hl .hl-cards:not(.hl-track) {
+  display: grid; gap: 0; grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid rgba(61, 57, 53, .18);
+}
+@media (min-width: 760px) {
+  :root body .hl .hl-cards:not(.hl-track) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  :root body .hl .hl-cards:not(.hl-track) > .hl-wide { grid-column: 1 / -1; }
+}
+:root body .hl .hl-cards:not(.hl-track) > .hl-card {
+  background: transparent; border: 0; border-bottom: 1px solid rgba(61, 57, 53, .18); border-radius: 0; box-shadow: none;
+  padding: 14px 2px; height: auto; min-height: 0;
+}
+:root body .hl .hl-cards:not(.hl-track) > .hl-card h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 1.05rem; color: #3d3935; }
+:root body .hl .hl-cards:not(.hl-track) > .hl-card h3 .hl-no { display: inline-block; margin: 0; flex: none; }
+:root body .hl .hl-cards:not(.hl-track) > .hl-card > p { margin: 0; font-size: .95rem; line-height: 1.9; color: #3d3935; }
+:root body .hl .hl-cards:not(.hl-track) > .hl-card.hl-wide { border-bottom: 0; padding-top: 18px; }
+:root body .modal-box .hl .hl-cards:not(.hl-track) > .hl-card { background: transparent; }
+/* 見出しのふりがなで字間が広がらないように（ふりがなは字の真上に重ねる） */
+:root body .hl .hl-card h3 { padding-top: .7em; }
+:root body .hl .hl-card h3 ruby { position: relative; display: inline-block; line-height: 1; }
+:root body .hl .hl-card h3 rt { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 1px;
+  font-size: 9px; font-weight: 500; letter-spacing: 0; line-height: 1; white-space: nowrap; }
+:root body .hl .hl-cards:not(.hl-track) > .hl-card h3 { display: block; }
+:root body .hl .hl-cards:not(.hl-track) > .hl-card h3 .hl-no { display: inline-block; margin: 0 10px 0 0; vertical-align: 1px; }
+/* 1行の句が枠を押し広げないように（はみ出しは JS で文字を縮めて収める） */
+:root body #rText { min-width: 0; max-width: 100%; flex: 1 1 0; }
+:root body .reader { min-width: 0; max-width: 100%; }
+:root body .stage-yomi { min-width: 0; max-width: 100%; }
+:root body .stage-col { min-width: 0; }
+:root body .cpu-head, :root body #mpTop, :root body .cpu-head > * { min-width: 0; max-width: 100%; }
+:root body .reader { overflow: hidden; }
+@media (max-width: 420px) { :root body .stage-yomi { padding-left: 6px; padding-right: 6px; } :root html[lang="en"] body .stage-yomi .line + .line { margin-left: .3em; } }
