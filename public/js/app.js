@@ -348,7 +348,7 @@
   /* 箇条書き（li）は、1つだけ小さくなると並びが不ぞろいになるので対象にしない */
   var FIT_AUTO = "main p, main h1, main h2, main h3, main h4, main figcaption, main .hint, " +
     ".modal-box p, .modal-box h2, .modal-box h3, .modal-box figcaption, .modal-box .hint";
-  var FIT_SKIP = ".yomi-text, .long-text, .know-t, #field, .gstat, .peek, .kcard, .status-line, .go-flash, textarea, input, [contenteditable], .no-fit, .discuss-q p, .mp-talk";
+  var FIT_SKIP = ".yomi-text, .long-text, .know-t, #field, .gstat, .peek, .kcard, .status-line, .go-flash, textarea, input, [contenteditable], .no-fit, .discuss-q p, .mp-talk, .hl";   // 遊び方の説明は文字を縮めない
   function plainLen(el) {
     var n = 0, w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), t;
     while ((t = w.nextNode())) { if (!t.parentNode.closest("rt, rp")) n += t.nodeValue.replace(/\s+/g, " ").length; }
@@ -883,7 +883,7 @@
     "確": "たし", "秒": "びょう", "空": "あ", "競": "きそ", "答": "こた", "紙": "かみ", "組": "くみ", "絵": "え", "続": "つづ", "考": "かんが",
     "聞": "き", "表": "おもて", "裏": "うら", "見": "み", "話": "はな", "読": "よ", "誰": "だれ", "赤": "あか", "込": "こ", "送": "おく",
     "速": "はや", "進": "すす", "遊": "あそ", "違": "ちが", "選": "えら", "重": "かさ", "開": "ひら", "集": "あつ", "青": "あお", "音": "おと",
-    "人": "ひと", "出": "で", "入": "い", "終": "お"
+    "人": "ひと", "出": "で", "入": "い", "終": "お", "注意": "ちゅうい", "減": "へ"
   };
   var FURI_RE = new RegExp(Object.keys(FURI).sort(function (a, b) { return b.length - a.length; }).join("|"), "g");
   function furiYomi(w, before, after) {
@@ -972,8 +972,10 @@
     var n = cards.querySelectorAll(".hl-card:not(.hl-wide)").length;
     cards.setAttribute("data-cols", n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
     /* カードが2枚以上なら、1枚ずつ前後にめくる「デッキ」にする（01 → 02 …） */
-    var list = Array.prototype.slice.call(cards.children);
-    if (list.length >= 2) {
+    var list = Array.prototype.slice.call(cards.children).filter(function (c) { return !c.classList.contains("hl-wide"); });
+    var wide = Array.prototype.slice.call(cards.children).filter(function (c) { return c.classList.contains("hl-wide"); });   /* 表（キーボードなど）はめくらずに下に置く */
+    if (false && list.length >= 2) {   /* 2026-12-19：めくる方式はやめ、全部を一度に見せる（探しやすく） */
+      wide.forEach(function (c) { cards.removeChild(c); });
       var deck = document.createElement("div"); deck.className = "hl-deck"; deck.setAttribute("data-i", "0");
       deck.setAttribute("role", "region"); deck.setAttribute("aria-roledescription", EN ? "carousel" : ZH ? "轮播" : "カルーセル");
       var view = document.createElement("div"); view.className = "hl-view";
@@ -993,68 +995,43 @@
         '<button type="button" class="hl-next" data-deck="1" aria-label="' + (EN ? "Next" : ZH ? "下一张" : "次へ") + '">' + chev(1) + "</button>";
       deck.appendChild(nav);
       out.appendChild(deck);
+      if (wide.length) { var rest = document.createElement("div"); rest.className = "hl-cards"; wide.forEach(function (c) { rest.appendChild(c); }); out.appendChild(rest); }
     } else if (cards.childNodes.length) out.appendChild(cards);
     return out.outerHTML;
   }
-  var HELP = {
+  var HELP = {   /* 2026-12-19：小学生にもわかる短い説明に書き直し */
     basic: { name: T("基本"), html:
-      T("<h3>カルタの札</h3><ul>") +
-      T("<li><b style='color:var(--red)'>読み札（赤）</b>：表に絵、裏に短い読み句があります。</li>") +
-      T("<li><b style='color:var(--blue)'>取り札（青）</b>：その文化の説明と国名が書いてあります。</li>") +
-      T("<li>同じひらがなの読み札と取り札が1組です。全部で46組（通常札44組＋特別札2組）と、自分で作れる自由札5組があります。</li></ul>") +
-      T("<h3>遊び方</h3><ol>") +
-      T("<li>取り札を表向きに並べます。</li>") +
-      T("<li>読み手が読み札を読み上げます。</li>") +
-      T("<li>読まれた札に合う取り札を、だれよりも早く取ります。</li>") +
-      T("<li>取った札の数がいちばん多い人の勝ちです。</li></ol>") +
-      T("<h3>特別札（を・ん）</h3><p>取り合いをせず、それまでに出てきた札をもとに、みんなで話し合う札です。</p>") +
-      "<h3><span class=\"ic inline\">" + ICON.speaker + T("</span>ボタン</h3><p>押すと札を読み上げます。音が出ないときは、端末のマナーモードや音量を確かめてください。</p>") },
-    present: { name: EN ? "Classroom" : T("授業モード"), html:   // 英語はタブを短く（スマホで2行の対称なタブに収める）
-      T("<p>教室のプロジェクターや大きな画面で使うモードです。先生が操作し、みんなは紙のカルタや口頭で答えます。</p><ol>") +
-      T("<li>読み札の絵と読み句が表示されます。<span class=\"ic inline\">") + ICON.speaker + T("</span>で読み上げます。</li>") +
-      T("<li>みんなに「どの取り札かな？」と聞きます。</li>") +
-      T("<li>「取り札を見る」で正解の取り札と説明が出ます。</li>") +
-      T("<li>「次の札へ」で進みます。</li></ol>") +
-      T("<h3>特別札が出たら</h3><p>話し合いの画面になります。これまでに出た札の一覧を見ながら話し合えます。タイマーも使えます。</p>") +
+      T("<p>読まれた句に合う札を、だれよりも早く取るゲームです。</p><ul>") +
+      T("<li><b style='color:var(--red)'>読み札（赤）</b>：絵と短い句が書いてあります。</li>") +
+      T("<li><b style='color:var(--blue)'>取り札（青）</b>：その国の文化の説明が書いてあります。</li></ul><ol>") +
+      T("<li>取り札をならべる</li><li>読み札を聞く</li><li>合う取り札を取る</li><li>いちばん多く取った人の勝ち！</li></ol>") +
+      T("<h3>特別札（を・ん）</h3><p>取り合いはしません。みんなで話し合う札です。</p>") +
+      "<h3><span class=\"ic inline\">" + ICON.speaker +
+      T("</span>ボタン</h3><p>押すと札を読み上げます。</p>") },
+    present: { name: EN ? "Classroom" : T("授業モード"), html:
+      T("<p>大きな画面で、クラスのみんなで遊ぶモードです。</p><ol>") +
+      T("<li>読み札を見せて、読み上げる</li><li>みんなで「どの札かな？」と考える</li><li>「取り札を見る」で答えを見る</li><li>「次の札へ」で進む</li></ol>") +
+      T("<h3>特別札が出たら</h3><p>話し合いの画面になります。タイマーも使えます。</p>") +
       T("<h3>キーボード操作</h3><table><tr><th>→ / スペース</th><td>次の札へ</td></tr><tr><th>←</th><td>前の札へ</td></tr><tr><th>Enter</th><td>取り札を見る</td></tr><tr><th>S</th><td>読み上げ</td></tr></table>") },
     cpu: { name: T("ロボット対戦"), html:
-      T("<p>ロボットと、どちらが早く正しい取り札を取れるかを競います。ロボット対戦では通常札だけを使います（特別札・自由札は使いません）。ロボットも同じルールで遊びます（読み上げが終わるまで取らず、お手つきすることもあります）。</p>") +
-      T("<h3>01｜読み札を聞く</h3><p>読み札が最後まで読まれるのを待ちます。読み上げ中も、取り札を拡大して確認できます。</p>") +
-      T("<h3>02｜取り札を取る</h3><p>読み上げが終わったら、30秒以内に正しいと思う札の「札を取る」ボタンを押しましょう。正解すると、札を1枚獲得できます。</p>") +
-      T("<h3>03｜札を拡大する</h3><p>取り札や虫眼鏡のマークを押すと、札を拡大できます。拡大した画面からも札を取ることができます。札を見るだけでは、取ったことにはなりません。</p>") +
-      T("<h3>04｜フライング</h3><p>読み上げが終わる前に「札を取る」ボタンを押すと、フライングになります。正解・不正解にかかわらず、そのラウンドでは札を取ることができなくなります。</p>") +
-      T("<h3>05｜お手つき</h3><p>間違った札を取った場合は、ほかのプレイヤーの回答を待ちます。減点はありません。</p>") +
-      T("<h3>06｜再チャレンジ</h3><p>正解者がいなかった場合は、5秒間の考える時間の後、フライングをしていないプレイヤーがもう一度チャレンジできます。</p><p>制限時間は30秒で、再チャレンジは1回までです。それでも正解者がいない場合は、誰も札を獲得できません。</p>") +
-      T("<h3>07｜文化を知る</h3><p>各ラウンドの終了後、正解と文化の解説を確認します。世界の暮らしや習慣、その背景について学びましょう。</p>") +
-      T("<h3>09｜勝敗</h3><p>すべての読み札が終了した時点で、最も多くの札を獲得したプレイヤーの勝ちです。同じ枚数の場合は引き分けになります。</p>") +
-      T("<h3>ヒント</h3><p>関係のない札の半分が暗くなります。ヒントを使っても、取った札は1枚1点です。</p>") +
-      T("<h3>大切にしたいこと</h3><p>速さだけでなく、考えること、知ること、違いを楽しむことを大切にしましょう。</p>") },
+      T("<p>ロボットと札の取り合いをします。たくさん取ったほうの勝ち！（通常札だけを使います）</p>") +
+      T("<h3>01｜聞く</h3><p>読み札が最後まで読まれるのを待ちます。</p>") +
+      T("<h3>02｜取る</h3><p>読み終わったら、30秒以内に「札を取る」を押します。</p>") +
+      T("<h3>03｜フライングに注意</h3><p>読み終わる前に押すと、その回は取れません。</p>") +
+      T("<h3>04｜まちがえたら</h3><p>点は減りません。だれも正解しなかったら、もう一度チャレンジできます。</p>") +
+      T("<h3>05｜ヒント</h3><p>ちがう札の半分が暗くなります。</p>") },
     online: { name: T("みんなで対戦"), html:
-      T("<p>2〜6人で、オンラインで取り合いをします。</p><ol>") +
-      T("<li>「ルームを作る」を押すと、自分のルームができます（あなたがホストです）。</li>") +
-      T("<li>招待リンクをコピーして、友だちに送ります。リンクを開いて名前を入れると、同じルームに入れます。</li>") +
-      T("<li>ホストがルールを決めて「対戦スタート」を押します。</li></ol>") +
-      T("<h3>01｜読み札を聞く</h3><p>読み札が最後まで読まれるのを待ちます。読み上げ中も、取り札を拡大して確認できます。</p>") +
-      T("<h3>02｜取り札を取る</h3><p>読み上げが終わったら、30秒以内に正しいと思う札の「札を取る」ボタンを押しましょう。正解すると、札を1枚獲得できます。</p>") +
-      T("<h3>03｜札を拡大する</h3><p>取り札や虫眼鏡のマークを押すと、札を拡大できます。拡大した画面からも札を取ることができます。札を見るだけでは、取ったことにはなりません。</p>") +
-      T("<h3>04｜フライング</h3><p>読み上げが終わる前に「札を取る」ボタンを押すと、フライングになります。正解・不正解にかかわらず、そのラウンドでは札を取ることができなくなります。</p>") +
-      T("<h3>05｜お手つき</h3><p>間違った札を取った場合は、ほかのプレイヤーの回答を待ちます。減点はありません。</p>") +
-      T("<h3>06｜再チャレンジ</h3><p>正解者がいなかった場合は、5秒間の考える時間の後、フライングをしていないプレイヤーがもう一度チャレンジできます。</p><p>制限時間は30秒で、再チャレンジは1回までです。それでも正解者がいない場合は、誰も札を獲得できません。</p>") +
-      T("<h3>07｜文化を知る</h3><p>各ラウンドの終了後、正解と文化の解説を確認します。世界の暮らしや習慣、その背景について学びましょう。</p>") +
-      T("<h3>08｜話し合いタイム</h3><p>みんなで対戦するときは、ゲームの途中で話し合いタイムがあります。文化の違いや共通点、気になったことについて話し合いましょう。</p>") +
-      T("<h3>09｜勝敗</h3><p>すべての読み札が終了した時点で、最も多くの札を獲得したプレイヤーの勝ちです。同じ枚数の場合は引き分けになります。</p>") +
-      T("<h3>大切にしたいこと</h3><p>速さだけでなく、考えること、知ること、違いを楽しむことを大切にしましょう。</p>") +
-      T("<h3>自由札</h3><p>それぞれが「自由札をつくる」で作った札が、ルームに自動で集まります。同じひらがなの札が重なったときは、先にルームに入った人の札を使います。</p>") +
-      T("<h3>読み上げ</h3><table><tr><th>全員の端末</th><td>それぞれの場所から参加するとき</td></tr><tr><th>ホストの端末だけ</th><td>同じ教室でいっしょに遊ぶとき（音が重ならない）</td></tr><tr><th>読み上げない</th><td>文字だけで遊ぶとき</td></tr></table><p>読み上げない端末では、読み句が読み上げと同じ速さで1文字ずつ表示されます。全部表示された時が「読み終わり」で、全員同時に札を取れるようになります。</p>") +
-      T("<p>接続が切れても、自動でつなぎ直します。同じ端末で同じリンクを開くと、続きから参加できます。</p>") },
+      T("<p>2〜6人で、インターネットで遊びます。</p><ol>") +
+      T("<li>「ルームを作る」を押す</li><li>招待リンクを友だちに送る</li><li>みんな入ったら「対戦スタート」</li></ol>") +
+      T("<h3>01｜ルール</h3><p>ロボット対戦と同じです。読み終わってから取ります。</p>") +
+      T("<h3>02｜話し合いタイム</h3><p>とちゅうで、文化についてみんなで話す時間があります。</p>") +
+      T("<h3>03｜読み上げ</h3><p>同じ教室なら「ホストの端末だけ」にすると、音が重なりません。</p>") +
+      T("<h3>04｜自由札</h3><p>みんなが作った自由札も、ルームで使えます。</p>") },
     free: { name: T("自由札"), html:
-      T("<p>自分の国や地域の「当たり前」を、オリジナルの札にできます（最大5組）。</p><ol>") +
-      T("<li>「自由札をつくる」で空いている札を選びます。</li>") +
-      T("<li>ひらがなを1つ選びます。ほかの自由札と同じひらがなは使えません（もとの46組と同じひらがなは使えます）。</li>") +
-      T("<li>読み句・説明・国名を書き、絵や写真を入れます。</li>") +
-      T("<li>保存すると、札一覧と授業モードで使えます。</li></ol>") +
-      T("<p>漢字に読みを付けたいときは「<b>漢字《かんじ》</b>」のように書きます。</p>") +
-      T("<p>自由札はこの端末のブラウザに保存されます。別の端末で使うときは「ファイルに書き出す」→「ファイルから読み込む」を使ってください。</p>") }
+      T("<p>自分の国や地域の「当たり前」を、札にできます（5組まで）。</p><ol>") +
+      T("<li>空いている札を選ぶ</li><li>ひらがなを1つ選ぶ</li><li>句・説明・国名を書いて、絵を入れる</li><li>保存する</li></ol>") +
+      T("<p>漢字に読みをつけるときは「<b>漢字《かんじ》</b>」と書きます。</p>") +
+      T("<p>札はこの端末に保存されます。ほかの端末で使うときは、ファイルに書き出してください。</p>") }
   };
   /* 遊び方のデッキ：前後のボタン・点・スワイプ・左右キーでめくる */
   function deckGo(deck, i) {
@@ -1071,12 +1048,45 @@
     $(".hl-prev", deck).disabled = i === 0; $(".hl-next", deck).disabled = i === n - 1;
     deckFit(deck);
   }
-  /* 枠の高さは「いまの1枚」に合わせる（短い説明のときに大きな空きが出ないように） */
+  /* 枠の大きさはデッキの中でいちばん長いカードに合わせて固定（めくっても大きさが変わらない） */
   function deckFit(deck) {
-    var on = $(".hl-slide.is-on", deck), v = $(".hl-view", deck); if (!on || !v) return;
+    var v = $(".hl-view", deck), slides = $$(".hl-slide", deck); if (!v || !slides.length) return;
+    slides.forEach(function (c) { c.style.minHeight = ""; });
+    var h = 0; slides.forEach(function (c) { h = Math.max(h, c.offsetHeight); });
+    slides.forEach(function (c) { c.style.minHeight = h + "px"; });
     var cs = getComputedStyle(v);
-    v.style.height = (on.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) + "px";
+    v.style.height = (h + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) + "px";
   }
+  /* 読み札の句（授業モード・ゲームの読み上げ欄）は必ず1行：折り返さず、枠に入る大きさまで文字を縮める */
+  var YOMI_ONE = ".stage-yomi, #rText";
+  function yomiOne(el) {
+    if (!el || !el.clientWidth) return;
+    el.style.fontSize = ""; el.style.whiteSpace = "nowrap";
+    var cs = getComputedStyle(el), base = parseFloat(cs.fontSize);
+    var avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    /* 中身を動かさずに幅を測る（動かすと見張り役が反応して、何度も測り直してしまう） */
+    var rg = document.createRange(); rg.selectNodeContents(el);
+    var w = rg.getBoundingClientRect().width;
+    if (!(w > avail && w > 0)) return;
+    var fs = Math.max(8, Math.floor(base * avail / w * 0.98 * 10) / 10); el.style.fontSize = fs + "px";
+    while (el.scrollWidth > el.clientWidth + 1 && fs > 8) { fs = Math.max(8, fs - 0.5); el.style.fontSize = fs + "px"; }   /* ふりがなの幅などで、まだはみ出すときは少しずつ縮める */
+  }
+  function yomiOneAll() { $$(YOMI_ONE).forEach(yomiOne); }
+  window.addEventListener("resize", function () { clearTimeout(yomiOneAll.t); yomiOneAll.t = setTimeout(yomiOneAll, 100); });
+  window.addEventListener("orientationchange", function () { setTimeout(yomiOneAll, 250); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(yomiOneAll);
+  var yomiSig = "";
+  new MutationObserver(function () {
+    /* 句の中身が変わったときだけ測り直す */
+    var sig = $$(YOMI_ONE).map(function (e) { return e.textContent + "|" + e.clientWidth; }).join("#");
+    if (sig === yomiSig) return; yomiSig = sig; requestAnimationFrame(yomiOneAll);
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+  /* 答えの板の絵が読み込めなかったときは、空の枠を残さない */
+  document.addEventListener("error", function (e) {
+    var im = e.target; if (!im || im.tagName !== "IMG" || !im.closest(".know-cards")) return;
+    im.setAttribute("data-broken", ""); var f = im.closest(".face, .kcard, figure"); if (f && f !== im) f.style.display = "none";
+  }, true);
   function deckFitAll() { $$(".hl-deck").forEach(deckFit); }
   window.addEventListener("resize", deckFitAll);
   new MutationObserver(function (ms) {
@@ -1954,7 +1964,7 @@
         '<div class="mid"><span class="vs-badge">VS</span><span class="prog" id="prog"></span></div>' +
         T('<div class="side bot" id="sideBot"><b class="pts" id="sCpu" aria-live="polite">0</b><span class="who">ロボット</span><span class="avatar" aria-hidden="true">') + ICON.robot + '</span><span class="lead-tag">' + ruby(T("リード")) + "</span></div>" +
         "</div>" +
-        '<div class="reader"><div class="mini"><div class="kcard"><img src="img/front/02.webp" alt=""></div></div><div class="reader-text one-line" data-fit-min=".55" id="rText" aria-live="polite"></div>' +
+        '<div class="reader"><div class="mini"><div class="kcard"><img src="img/front/02.webp" alt=""></div></div><div class="reader-text no-fit" id="rText" aria-live="polite"></div>' +
         speakBtn(T("もう一度読み上げる"), 'id="again"') + "</div>" +
         '<div class="cue" id="cue"><div class="status-line" id="status" role="status"></div>' + CUE_TIME +
         '<button type="button" class="btn btn-sm" id="hint">' + ic("bulb") + ruby(T("ヒント")) + "</button></div>" +
@@ -2908,7 +2918,7 @@
         }
         return;
       }
-      $("#mpTop").innerHTML = '<div class="reader"><div class="mini">' + face(c, "yomi") + '</div><div class="reader-text one-line" data-fit-min=".55" id="rText" aria-live="polite"' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</div>" +
+      $("#mpTop").innerHTML = '<div class="reader"><div class="mini">' + face(c, "yomi") + '</div><div class="reader-text no-fit" id="rText" aria-live="polite"' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</div>" +
         speakBtn(T("もう一度読み上げる"), 'id="again"') + "</div>" +
         '<div class="cue" id="cue"><div class="status-line" id="status" role="status"></div>' + CUE_TIME + '</div><div class="timebar" aria-hidden="true"><i id="tb"></i></div>';
       $("#mpBody").innerHTML = '<div id="know"></div><div class="field" id="field">' + S.field.map(function (id) { return slotHTML(cardOf(id)); }).join("") + "</div>";
