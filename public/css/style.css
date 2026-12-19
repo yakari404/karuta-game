@@ -1503,7 +1503,7 @@ html[lang="zh-CN"] .text-block .yomi-text .line { display: block; margin: 0; }
    札の絵を押す → 大きく見る（取らない）／札の下の「札を取る」→ 取る
    ========================================================= */
 /* 札の表示サイズ（小・標準・大）×画面の幅で、1行の札の数を決める（札の並び順は変えない） */
-html { --cols-s: 3; --cols-m: 2; --cols-l: 1; }
+html { --cols-s: 4; --cols-m: 3; --cols-l: 2; }   /* スマホの縦向きでも標準で1行3枚 */
 @media (min-width: 560px) { html { --cols-s: 4; --cols-m: 3; --cols-l: 2; } }
 @media (min-width: 760px) { html { --cols-s: 5; --cols-m: 4; --cols-l: 3; } }
 @media (min-width: 1024px) { html { --cols-s: 6; --cols-m: 5; --cols-l: 4; } }
@@ -1673,3 +1673,1260 @@ body:not(.is-home) .site-header { border-bottom: 1.5px solid #cf613e; }
   .peek-foot { grid-column: 2; grid-row: 3; }
 }
 @supports (height: 100dvh) { @media (orientation: landscape) and (max-height: 560px) { .peek-card { width: calc((100dvh - 96px) / 1.42); } } }
+
+/* ===== 2026-12-18 スマホ表示の調整 ===== */
+/* 説明の窓：自分だけの描画レイヤーにして、うしろの 3D 回廊と描画を分ける（iPhone Safari で札の一部が描かれない問題の対策） */
+.modal-box { transform: translateZ(0); isolation: isolate; -webkit-overflow-scrolling: touch; }
+.modal-box .kcard img { -webkit-transform: translateZ(0); }
+/* 札一覧へ・ホームに戻る：同じ幅で左右にならべる */
+.gd-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.gd-links .btn { width: 100%; min-width: 0; justify-content: center; text-align: center; padding-left: 8px; padding-right: 8px; }
+/* 1行に収める文（文字の大きさは app.js の fitLines で必要なときだけ小さくする） */
+.one-line { max-width: 100%; }
+.one-line .title-country { white-space: nowrap; }
+
+/* 取られた札は場から消して、残りの札で空きをつめる（並び順はそのまま） */
+.field .fslot:has(> .fcard.gone), .field .fslot.is-gone { display: none; }
+/* スマホで1行3〜4枚のとき：「札を取る」の文字と間隔を少し小さく（押せる高さ 44px はそのまま） */
+@media (max-width: 559px) {
+  html.fs-s .field, html.fs-m .field { gap: 10px 6px; }
+  html.fs-s .take-btn, html.fs-m .take-btn { font-size: .8rem; padding: 2px 2px; border-radius: 8px; }
+  html.fs-s .zoom-ic, html.fs-m .zoom-ic { width: 22px; height: 22px; } html.fs-s .zoom-ic svg, html.fs-m .zoom-ic svg { width: 14px; height: 14px; }
+}
+
+/* 答えと解説（2026-12-18 作りなおし）：札の場の上・細い枠・幅をしぼる・右で閉じる／開く */
+#know:empty { display: none; }
+.know {
+  width: min(100%, 560px); margin: 10px auto 12px; padding: 10px 12px; max-height: none; overflow: visible;
+  background: #f8f5ef; border: 1.5px solid rgba(207,97,62,.55); border-radius: 14px; text-align: left;
+}
+.know-top { display: flex; align-items: center; gap: 10px; }
+.know-cards { all: unset; flex: none; display: flex; gap: 4px; cursor: pointer; border-radius: 6px; }
+.know-cards .kcard { width: 40px; }
+.know-cards:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.know-h { flex: 1; min-width: 0; margin: 0; font-weight: 700; line-height: 1.5; }
+.know-c { margin-left: .3em; font-size: .82em; color: #8797b3; white-space: nowrap; }
+.know-tg {
+  all: unset; flex: none; box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid rgba(61,57,53,.3); border-radius: 50%; color: #3d3935; background: #f8f5ef;
+}
+.know-tg svg { width: 20px; height: 20px; transition: transform .2s; }
+.know.is-closed .know-tg svg { transform: rotate(180deg); }
+.know-tg:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.know-body { margin-top: 8px; padding-top: 8px; border-top: 1.5px solid rgba(61,57,53,.12); }
+.know.is-closed .know-body { display: none; }
+.know-t { margin: 0; font-size: .92rem; line-height: 1.9; }
+.know-next { display: flex; justify-content: flex-end; margin-top: 8px; }
+.know .know-who { display: none; }
+
+/* =========================================================
+   すりガラス（グラスモーフィズム）の見た目 ── 2026-12-18
+   ホーム（3D の回廊）以外のページに使う。色はホームと同じ：紙 #f8f5ef・生成り #faebce・陶紅 #cf613e・霧青 #8797b3・墨 #3d3935
+   光は左上から：上と左のふちを明るく、影は右下にやわらかく（霧青の色の影）
+   ========================================================= */
+:root {
+  --glass: rgba(255, 255, 255, .56);
+  --glass-strong: rgba(255, 255, 255, .72);
+  --glass-edge: rgba(255, 255, 255, .85);
+  --glass-blur: 18px;
+  --glass-shadow: 0 22px 44px -22px rgba(115, 132, 166, .55), 0 4px 14px -6px rgba(61, 57, 53, .10);
+  --glass-hi: inset 1px 1px 0 rgba(255, 255, 255, .9);
+  --ink-2: #6f655c;
+  --r-lg: 24px; --r-md: 18px; --r-pill: 999px;
+}
+/* ページの地：紙の色に、陶紅と霧青のぼんやりした光 */
+body:not(.is-home) { background: #f3eee6; }
+body:not(.is-home)::before {
+  content: ""; position: fixed; inset: -10vmax; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38vmax 32vmax at 8% 6%, rgba(207, 97, 62, .20), transparent 70%),
+    radial-gradient(44vmax 36vmax at 96% 22%, rgba(135, 151, 179, .32), transparent 70%),
+    radial-gradient(40vmax 34vmax at 30% 96%, rgba(250, 235, 206, .95), transparent 70%),
+    radial-gradient(36vmax 30vmax at 92% 92%, rgba(207, 97, 62, .10), transparent 70%),
+    #f6f1ea;
+}
+/* 上のバー：すりガラス */
+body:not(.is-home) .site-header {
+  background: rgba(248, 245, 239, .62); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
+  border-bottom: 1px solid rgba(255, 255, 255, .8); box-shadow: 0 8px 24px -18px rgba(115, 132, 166, .6);
+}
+body:not(.is-home) .site-footer { background: transparent; border-top: 1px solid rgba(61, 57, 53, .10); color: var(--ink-2); }
+
+/* 浮かぶカード：パネル・選択カード・読み札の枠・説明・状態の帯など */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .mp-score, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, .peek-box, body:not(.is-home) .stage-yomi {
+  background: var(--glass); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%); backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  border: 1px solid var(--glass-edge); border-radius: var(--r-lg);
+  box-shadow: var(--glass-shadow), var(--glass-hi);
+}
+body:not(.is-home) .entry-card, body:not(.is-home) .mode-card { border-top-width: 1px; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover { transform: translateY(-3px); box-shadow: 0 30px 50px -24px rgba(115, 132, 166, .65), 0 6px 16px -8px rgba(61, 57, 53, .12), var(--glass-hi); }
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: var(--glass-strong); box-shadow: 0 0 0 2px rgba(207, 97, 62, .55), var(--glass-shadow), var(--glass-hi); }
+body:not(.is-home) .reader { border-radius: var(--r-md); }
+body:not(.is-home) .mode-icon { box-shadow: 0 10px 20px -10px rgba(61, 57, 53, .35), inset 1px 1px 0 rgba(255, 255, 255, .35); }
+
+/* 見出しと文字：墨色の太い見出し、補足は細く淡く */
+body:not(.is-home) main h1, body:not(.is-home) main h2, body:not(.is-home) .page-title { letter-spacing: .02em; color: #3d3935; }
+body:not(.is-home) .lead, body:not(.is-home) .hint, body:not(.is-home) .entry-card p, body:not(.is-home) .mode-card p { color: var(--ink-2); }
+body:not(.is-home) .gs-prog, body:not(.is-home) .mp-prog, body:not(.is-home) #prog, body:not(.is-home) .gs-left, body:not(.is-home) .score .s, body:not(.is-home) .mp-pts { font-variant-numeric: tabular-nums; }
+
+/* ボタン：ガラスの丸いボタン。主ボタンは陶紅、青ボタンは霧青のグラデーション */
+body:not(.is-home) .btn {
+  background: var(--glass-strong); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-edge); border-radius: var(--r-pill); color: #3d3935;
+  box-shadow: 0 10px 22px -14px rgba(115, 132, 166, .7), var(--glass-hi);
+  transition: transform .15s, box-shadow .2s, background .2s;
+}
+body:not(.is-home) .btn:active:not(:disabled) { transform: translateY(1px); }
+body:not(.is-home) .btn-primary { background: linear-gradient(135deg, #d9744f, #c7573a); border-color: rgba(255, 255, 255, .35); color: #fff; box-shadow: 0 14px 26px -14px rgba(207, 97, 62, .85), inset 1px 1px 0 rgba(255, 255, 255, .35); }
+body:not(.is-home) .btn-blue { background: linear-gradient(135deg, #9aa9c3, #7a8ba9); border-color: rgba(255, 255, 255, .4); color: #fff; box-shadow: 0 14px 26px -14px rgba(115, 132, 166, .9), inset 1px 1px 0 rgba(255, 255, 255, .35); }
+body:not(.is-home) .btn-primary rt, body:not(.is-home) .btn-blue rt { color: rgba(255, 255, 255, .9); }
+body:not(.is-home) .btn-ghost { background: transparent; box-shadow: none; border-color: rgba(61, 57, 53, .18); }
+body:not(.is-home) .btn:disabled { opacity: .45; box-shadow: none; }
+/* 選択肢（札の数・強さ・言語など） */
+body:not(.is-home) .opt span, body:not(.is-home) .chip {
+  background: rgba(255, 255, 255, .5); border: 1px solid rgba(255, 255, 255, .85); border-radius: var(--r-md);
+  box-shadow: 0 8px 18px -14px rgba(115, 132, 166, .7), var(--glass-hi);
+}
+body:not(.is-home) .chip { border-radius: var(--r-pill); }
+body:not(.is-home) .opt input:checked + span, body:not(.is-home) .chip[aria-pressed="true"] {
+  background: rgba(255, 255, 255, .85); border-color: rgba(207, 97, 62, .7); box-shadow: 0 0 0 1.5px rgba(207, 97, 62, .55), 0 10px 20px -14px rgba(207, 97, 62, .6);
+}
+body:not(.is-home) .input, body:not(.is-home) .select, body:not(.is-home) .textarea {
+  background: rgba(255, 255, 255, .6); border: 1px solid rgba(255, 255, 255, .9); border-radius: 14px; box-shadow: inset 0 1px 3px rgba(61, 57, 53, .08);
+}
+body:not(.is-home) .input:focus, body:not(.is-home) .select:focus, body:not(.is-home) .textarea:focus { border-color: rgba(135, 151, 179, .9); box-shadow: 0 0 0 3px rgba(135, 151, 179, .25); }
+
+/* ゲーム画面：状態の帯・読み札のまとまり・札の場 */
+body:not(.is-home) .gstat { background: rgba(248, 245, 239, .66); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); border-bottom: 1px solid rgba(255, 255, 255, .85); border-radius: 0 0 16px 16px; }
+body:not(.is-home) .cpu-head { background: rgba(248, 245, 239, .55); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); border-radius: 0 0 var(--r-lg) var(--r-lg); box-shadow: 0 18px 30px -26px rgba(115, 132, 166, .8); }
+body:not(.is-home) .gs-stage { background: rgba(255, 255, 255, .7); box-shadow: inset 1px 1px 0 #fff; }
+body:not(.is-home) .gs-stage.st-read { background: linear-gradient(135deg, #9aa9c3, #7a8ba9); color: #fff; }
+body:not(.is-home) .gs-stage.st-grab, body:not(.is-home) .gs-stage.st-retry { background: linear-gradient(135deg, #d9744f, #c7573a); color: #fff; }
+body:not(.is-home) .timebar { background: rgba(255, 255, 255, .55); border-radius: var(--r-pill); box-shadow: inset 0 1px 2px rgba(61, 57, 53, .1); }
+body:not(.is-home) .timebar i { border-radius: var(--r-pill); background: linear-gradient(90deg, #cf613e, #e39a6f); }
+body:not(.is-home) .timebar.is-reading i { background: linear-gradient(90deg, #8797b3, #a9b6cd); }
+body:not(.is-home) .fslot .fcard .kcard { border-radius: 10px; box-shadow: 0 16px 26px -18px rgba(115, 132, 166, .85); }
+body:not(.is-home) .take-btn { background: rgba(255, 255, 255, .6); border: 1px solid rgba(207, 97, 62, .55); border-radius: var(--r-pill); box-shadow: 0 8px 16px -12px rgba(115, 132, 166, .8), var(--glass-hi); }
+body:not(.is-home) .field.is-read .take-btn:not(:disabled) { border-style: dashed; }
+body:not(.is-home) .field.is-open .take-btn:not(:disabled) { background: linear-gradient(135deg, #d9744f, #c7573a); border-color: rgba(255, 255, 255, .4); color: #fff; box-shadow: 0 12px 22px -12px rgba(207, 97, 62, .9), inset 1px 1px 0 rgba(255, 255, 255, .35); }
+body:not(.is-home) .take-btn:disabled { background: rgba(255, 255, 255, .35); border-color: rgba(61, 57, 53, .15); box-shadow: none; }
+body:not(.is-home) .zoom-ic { background: rgba(255, 255, 255, .75); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, .9); }
+body:not(.is-home) .fsize button { background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .9); }
+body:not(.is-home) .fsize button[aria-checked="true"] { background: #3d3935; border-color: #3d3935; }
+body:not(.is-home) .know { border-color: var(--glass-edge); }
+body:not(.is-home) .know-tg { background: rgba(255, 255, 255, .7); border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 6px 14px -10px rgba(115, 132, 166, .9); }
+.peek { background: rgba(61, 57, 53, .35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.peek-box { background: rgba(248, 245, 239, .82); }
+.peek-nav { background: rgba(255, 255, 255, .75); border-radius: 14px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+/* すりガラスが使えないブラウザ：少し濃い白で読みやすく */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  :root { --glass: rgba(255, 255, 255, .86); --glass-strong: rgba(255, 255, 255, .92); }
+}
+@media (prefers-reduced-transparency: reduce) { :root { --glass: rgba(255, 255, 255, .92); --glass-strong: #fff; } }
+/* 選ばれているタブ・絞り込み：陶紅のグラデーションに白い文字（ガラスの上でも読める） */
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .chip[aria-selected="true"], body:not(.is-home) .chip.on,
+body:not(.is-home) [role="tab"][aria-selected="true"] {
+  background: linear-gradient(135deg, #d9744f, #c7573a); border-color: rgba(255, 255, 255, .4); color: #fff;
+  box-shadow: 0 10px 20px -12px rgba(207, 97, 62, .85), inset 1px 1px 0 rgba(255, 255, 255, .35);
+}
+body:not(.is-home) .chip[aria-pressed="true"] rt, body:not(.is-home) [role="tab"][aria-selected="true"] rt { color: rgba(255, 255, 255, .9); }
+/* 自由札の空き枠：ガラスの枠で見えるように */
+body:not(.is-home) .slot .empty { background: rgba(255, 255, 255, .4); border: 1.5px dashed rgba(135, 151, 179, .6); border-radius: var(--r-md); }
+
+/* =========================================================
+   合図の行（2026-12-18）：画面をおおう「取って！」をやめ、読み札の下に
+   左＝大きな文（待って／札を取ってください！）・右＝細い区切り線と大きな残り秒数・下＝細い進み具合の線
+   ========================================================= */
+.cue { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 14px; padding: 10px 6px 8px; min-height: 64px; }
+.cue .status-line { margin: 0; min-height: 0; font-size: clamp(1rem, 3.8vw, 1.4rem); font-weight: 700; line-height: 1.45; color: #3d3935; letter-spacing: .02em; }
+.cue .status-line.reading, .cue .status-line.soon { color: #6f655c; font-weight: 600; font-size: clamp(.95rem, 3.4vw, 1.2rem); }
+.cue .status-line.soon { color: #7a8ba9; }
+.cue .status-line.go { color: #cf613e; }
+.cue .status-line.bad { color: #cf613e; font-size: clamp(.92rem, 3.4vw, 1.15rem); }
+.cue-time {
+  display: flex; align-items: baseline; gap: 3px; padding-left: 16px; border-left: 1.5px solid rgba(61, 57, 53, .14);
+  color: #cf613e; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cue-time[hidden] { display: none; }
+.cue-time b { font-size: clamp(2rem, 8vw, 2.8rem); font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+.cue-time small { font-size: .9rem; font-weight: 700; }
+.cue[data-stage="think"] .cue-time { color: #7a8ba9; }
+.cue-time.low b { animation: cue-tick 1s ease-in-out infinite; }
+@keyframes cue-tick { 50% { opacity: .45; } }
+.cue #hint { align-self: center; }
+/* 取れるようになった瞬間：文と数字がふわっと前に出る（画面はおおわない） */
+.cue.is-go .status-line, .cue.is-go .cue-time b { animation: cue-in .7s cubic-bezier(.2, .9, .25, 1.25) both; }
+.cue.is-go .cue-time b { animation-delay: .06s; }
+@keyframes cue-in { 0% { opacity: 0; transform: translateY(8px) scale(.92); } 100% { opacity: 1; transform: none; } }
+/* 下の進み具合：細い1本の線に */
+.cue + .timebar { height: 4px; margin: 0 6px 4px; }
+/* 上の帯の秒数は、合図の行が見えている間（縦に長い画面）は省いて重複させない */
+@media (min-height: 601px) { #gstat .gs-left { display: none; } }
+/* スマホ：文と秒数を1行に。ヒントは小さく */
+@media (max-width: 599px) {
+  .cue { gap: 4px 10px; padding: 8px 2px 6px; min-height: 56px; }
+  .cue-time { padding-left: 10px; }
+  .cue #hint { padding: 4px 10px; font-size: .8rem; }
+  .cue #hint .lbl { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .cue.is-go .status-line, .cue.is-go .cue-time b, .cue-time.low b { animation: none; } }
+.go-flash { display: none !important; }
+/* 合図の行の中では、前の「丸い色帯」の見た目を使わない：文字だけで大きく（左寄せ） */
+.cue .status-line, .cue .status-line.go, .cue .status-line.soon, .cue .status-line.reading, .cue .status-line.bad, .cue .status-line.good {
+  display: block; justify-self: stretch; margin: 0; padding: 0; background: none; border-radius: 0; text-align: left; animation: none;
+}
+.cue .status-line.go { color: #cf613e; font-size: clamp(1.15rem, 4.6vw, 1.6rem); letter-spacing: .03em; }
+.cue .status-line.soon { color: #7a8ba9; }
+.cue .status-line rt, .cue .status-line.go rt, .cue .status-line.soon rt { color: inherit; opacity: .8; }
+.cue .status-line.good { color: #3d3935; }
+.cue.is-go .status-line.go { animation: cue-in .7s cubic-bezier(.2, .9, .25, 1.25) both; }
+/* 読み上げ中の文は少し小さめにして、スマホでも1行に */
+.cue .status-line.reading, .cue .status-line.soon { font-size: clamp(.82rem, 3.6vw, 1.15rem); }
+/* 答えと解説：ほかのまとまり（読み札の枠など）と同じ幅に。スマホは画面いっぱい・ふちは細く */
+.know, body:not(.is-home) .know { width: 100%; margin: 10px 0 14px; }
+@media (min-width: 760px) {
+  .know { padding: 14px 18px; }
+  .know-cards .kcard { width: 52px; }
+  .know-h { font-size: 1.1rem; }
+  .know-t { font-size: 1rem; line-height: 2; }
+}
+@media (max-width: 599px) {
+  .know, body:not(.is-home) .know { padding: 8px 10px; border-radius: 16px; border-width: 1px; }
+  .know-body { margin-top: 6px; padding-top: 6px; }
+}
+.know, body:not(.is-home) .know { width: calc(100% + 4px); margin-left: -2px; margin-right: -2px; }
+/* 答えと解説（2026-12-18 その2）：「次の札へ」は見出しの行に。スマホは高さ半分くらいに、パソコンは文字を大きく */
+.know-next-btn { flex: none; white-space: nowrap; }
+.know-t { cursor: default; }
+@media (min-width: 760px) {
+  .know { padding: 16px 22px; }
+  .know-cards .kcard { width: 64px; }
+  .know-h { font-size: 1.35rem; }
+  .know-c { font-size: .78em; }
+  .know-t { font-size: 1.18rem; line-height: 2.05; }
+}
+@media (max-width: 599px) {
+  .know, body:not(.is-home) .know { padding: 6px 8px; margin: 6px -2px 10px; }
+  .know-top { gap: 6px; }
+  .know-cards { gap: 2px; }
+  .know-cards .kcard { width: 26px; }
+  .know-h { font-size: .9rem; line-height: 1.35; }
+  .know-tg { width: 36px; height: 36px; }
+  .know-tg svg { width: 16px; height: 16px; }
+  .know-next-btn { padding: 4px 10px !important; font-size: .78rem !important; min-height: 36px; }
+  .know-body { margin-top: 4px; padding-top: 4px; }
+  .know-t { font-size: .8rem; line-height: 1.75; cursor: pointer;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .know.is-full .know-t { display: block; -webkit-line-clamp: unset; }
+  /* 読み札の文：句と句の間をつめて、できるだけ1行に */
+  .reader .reader-text .line { margin-right: .3em; }
+}
+@media (min-width: 760px) { .know-t { line-height: 1.9; } .know-h { font-size: 1.45rem; } .know-cards .kcard { width: 72px; } }
+
+/* =========================================================
+   深炭茶の地（2026-12-18）：ホーム以外のページ
+   地＝#3D3935。陶紅・霧青のやわらかな光がにじむ。浮かぶ板は紙色のすりガラス（少し透ける）
+   地の上の文字は明るく、板の中の文字は今までどおり墨色
+   ========================================================= */
+body:not(.is-home) { background: #3d3935; color: #f8f5ef; }
+body:not(.is-home)::before {
+  background:
+    radial-gradient(40vmax 34vmax at 6% 4%, rgba(207, 97, 62, .38), transparent 70%),
+    radial-gradient(46vmax 38vmax at 98% 18%, rgba(135, 151, 179, .40), transparent 70%),
+    radial-gradient(42vmax 34vmax at 24% 98%, rgba(250, 235, 206, .12), transparent 70%),
+    radial-gradient(36vmax 30vmax at 92% 96%, rgba(207, 97, 62, .20), transparent 70%),
+    #3d3935;
+}
+/* 上のバー（暗いすりガラス）とメニュー */
+body:not(.is-home) .site-header { background: rgba(61, 57, 53, .58); border-bottom: 1px solid rgba(248, 245, 239, .12); box-shadow: 0 10px 30px -20px rgba(0, 0, 0, .6); }
+body:not(.is-home) .site-header, body:not(.is-home) .brand, body:not(.is-home) .site-nav a, body:not(.is-home) .site-nav button { color: #f8f5ef; }
+body:not(.is-home) .site-nav a[aria-current="page"] { color: #fff; }
+body:not(.is-home) .menu-btn, body:not(.is-home) .nav-toggle { color: #f8f5ef; }
+body:not(.is-home) .lang-switch { background: rgba(248, 245, 239, .08); border-color: rgba(248, 245, 239, .45); }
+body:not(.is-home) .lang-switch button { color: #f8f5ef; }
+body:not(.is-home) .lang-switch button + button { border-left-color: rgba(248, 245, 239, .35); }
+body:not(.is-home) .lang-switch button[aria-pressed="true"] { background: #f8f5ef; color: #3d3935; }
+@media (hover: hover) { body:not(.is-home) .lang-switch button[aria-pressed="false"]:hover { background: rgba(248, 245, 239, .14); } }
+body:not(.is-home) .site-footer { color: rgba(248, 245, 239, .6); border-top-color: rgba(248, 245, 239, .12); background: transparent; }
+
+/* 地の上の文字 */
+body:not(.is-home) main { color: #f8f5ef; }
+body:not(.is-home) main h1, body:not(.is-home) main h2, body:not(.is-home) .page-title { color: inherit; }
+body:not(.is-home) main .lead, body:not(.is-home) main .hint, body:not(.is-home) .fsize-lbl { color: rgba(248, 245, 239, .72); }
+body:not(.is-home) main rt { color: inherit; opacity: .8; }
+
+/* 浮かぶ板：紙色のすりガラス（うしろの光が少し透ける）。中の文字は墨色 */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: rgba(248, 245, 239, .78); color: #3d3935;
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, .42);
+  box-shadow: 0 26px 50px -26px rgba(0, 0, 0, .65), 0 2px 8px rgba(0, 0, 0, .12), inset 1px 1px 0 rgba(255, 255, 255, .55);
+}
+body:not(.is-home) .panel .hint, body:not(.is-home) .entry-card p, body:not(.is-home) .mode-card p, body:not(.is-home) .know .hint { color: #6f655c; }
+body:not(.is-home) .gstat { border-radius: 0 0 16px 16px; }
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: rgba(255, 255, 255, .9); }
+/* ゲームの上のまとまり（読み札・合図の行）：暗いすりガラスの上に、読み札は紙色の板 */
+body:not(.is-home) .cpu-head { background: rgba(61, 57, 53, .55); border: 1px solid rgba(248, 245, 239, .1); box-shadow: 0 22px 40px -26px rgba(0, 0, 0, .8); }
+body:not(.is-home) .cue .status-line { color: #f8f5ef; }
+body:not(.is-home) .cue .status-line.reading { color: rgba(248, 245, 239, .78); }
+body:not(.is-home) .cue .status-line.soon { color: #b9c4d8; }
+body:not(.is-home) .cue .status-line.go, body:not(.is-home) .cue .status-line.bad { color: #ef8a63; }
+body:not(.is-home) .cue-time { color: #ef8a63; border-left-color: rgba(248, 245, 239, .2); }
+body:not(.is-home) .cue[data-stage="think"] .cue-time { color: #b9c4d8; }
+body:not(.is-home) .timebar { background: rgba(248, 245, 239, .14); box-shadow: none; }
+/* 得点の行（VS）：まん中に置き、まわりの枠は細く */
+body:not(.is-home) .vs { width: min(100%, 760px); margin: 8px auto 12px; box-shadow: 0 0 0 1.5px rgba(248, 245, 239, .5), 0 18px 34px -20px rgba(0, 0, 0, .7); }
+body:not(.is-home) .mp-scorebar { justify-content: center; }
+body:not(.is-home) #mpScores { justify-content: center; }
+
+/* ボタン：紙色のガラス（地の上でも板の上でも読める）。主ボタンは陶紅、青ボタンは霧青 */
+body:not(.is-home) .btn { background: rgba(248, 245, 239, .86); color: #3d3935; border: 1px solid rgba(255, 255, 255, .6); box-shadow: 0 12px 24px -14px rgba(0, 0, 0, .7), inset 1px 1px 0 rgba(255, 255, 255, .7); }
+body:not(.is-home) .btn-primary { background: linear-gradient(135deg, #e07d57, #c7573a); color: #fff; border-color: rgba(255, 255, 255, .3); box-shadow: 0 14px 28px -14px rgba(207, 97, 62, .9), inset 1px 1px 0 rgba(255, 255, 255, .3); }
+body:not(.is-home) .btn-blue { background: linear-gradient(135deg, #a3b1ca, #7a8ba9); color: #fff; border-color: rgba(255, 255, 255, .3); }
+body:not(.is-home) .btn-ghost { background: rgba(248, 245, 239, .08); color: #f8f5ef; border-color: rgba(248, 245, 239, .35); box-shadow: none; }
+body:not(.is-home) .panel .btn-ghost, body:not(.is-home) .gstat .btn-ghost { background: transparent; color: #3d3935; border-color: rgba(61, 57, 53, .25); }
+/* 選択肢・タブ・サイズ切りかえ */
+body:not(.is-home) .chip, body:not(.is-home) .fsize button { background: rgba(248, 245, 239, .14); color: #f8f5ef; border: 1px solid rgba(248, 245, 239, .3); box-shadow: none; }
+body:not(.is-home) .panel .chip, body:not(.is-home) .letter .chip { background: rgba(255, 255, 255, .55); color: #3d3935; border-color: rgba(61, 57, 53, .14); }
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .fsize button[aria-checked="true"] {
+  background: linear-gradient(135deg, #e07d57, #c7573a); color: #fff; border-color: rgba(255, 255, 255, .3); box-shadow: 0 10px 20px -12px rgba(207, 97, 62, .9);
+}
+body:not(.is-home) .fsize button rt, body:not(.is-home) .chip rt { color: inherit; }
+body:not(.is-home) .opt span { background: rgba(255, 255, 255, .5); color: #3d3935; }
+/* 札の場 */
+body:not(.is-home) .take-btn { background: rgba(248, 245, 239, .12); color: #f2b49c; border-color: rgba(239, 138, 99, .7); box-shadow: none; }
+body:not(.is-home) .field.is-open .take-btn:not(:disabled) { background: linear-gradient(135deg, #e07d57, #c7573a); color: #fff; border-color: rgba(255, 255, 255, .3); }
+body:not(.is-home) .take-btn:disabled { background: rgba(248, 245, 239, .06); color: rgba(248, 245, 239, .35); border-color: rgba(248, 245, 239, .15); }
+body:not(.is-home) .fslot .fcard .kcard { box-shadow: 0 18px 30px -18px rgba(0, 0, 0, .8); }
+body:not(.is-home) .gal-cap, body:not(.is-home) .card-cap, body:not(.is-home) .grid figcaption { color: #f8f5ef; }
+body:not(.is-home) .slot .empty { background: rgba(248, 245, 239, .06); border-color: rgba(248, 245, 239, .35); color: rgba(248, 245, 239, .75); }
+/* 暗い地のヘッダー：ロゴ・メニューの線を明るく。スマホで開いたメニューも暗いすりガラスに */
+body:not(.is-home) .logo, body:not(.is-home) .logo-en { color: #f8f5ef; }
+body:not(.is-home) .menu-btn span { background: #f8f5ef; }
+@media (max-width: 899px) {
+  body:not(.is-home) .site-nav { background: rgba(61, 57, 53, .92); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); border-color: rgba(248, 245, 239, .15); }
+  body:not(.is-home) .site-nav a:hover, body:not(.is-home) .site-nav button:hover { background: rgba(248, 245, 239, .1); }
+}
+/* 浮かぶ板：灰色っぽく見えないよう、あたたかい紙色を少し濃く（うしろの光はうっすら透ける） */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: linear-gradient(135deg, rgba(252, 249, 243, .9), rgba(246, 240, 230, .82));
+}
+/* 得点の行（VS）の中の文字は墨色（地の明るい文字を受けつがない）。リードしている側の色は今までどおり */
+body:not(.is-home) .vs { color: #3d3935; }
+/* 水滴のようなすりガラス（2026-12-18 その2）：紙色をうすくして地の黒灰が透ける。左上に光のつや、内側のふちに光と影 */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(160deg, rgba(250, 246, 239, .70) 0%, rgba(244, 238, 228, .58) 55%, rgba(236, 228, 216, .50) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%) brightness(1.08); backdrop-filter: blur(26px) saturate(170%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, .5);
+  box-shadow:
+    0 28px 54px -28px rgba(0, 0, 0, .7), 0 2px 10px rgba(0, 0, 0, .14),
+    inset 1.5px 1.5px 0 rgba(255, 255, 255, .75),
+    inset -10px -14px 30px -18px rgba(40, 36, 33, .35);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%), rgba(250, 246, 239, .82); }
+/* すりガラスが使えないブラウザでは、文字が読めるように濃い紙色 */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+  body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice, body:not(.is-home) .hl-cards > *,
+  body:not(.is-home) main .text-block, body:not(.is-home) .gstat { background: rgba(246, 240, 230, .94); }
+}
+
+/* =========================================================
+   2026-12-18 その3：地はつやのない深炭茶（光のにじみなし）。浮かぶ板は目立ちすぎないよう静かに
+   ========================================================= */
+body:not(.is-home)::before { background: #3d3935; }
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: linear-gradient(180deg, rgba(246, 241, 233, .82), rgba(240, 234, 224, .76));
+  -webkit-backdrop-filter: blur(18px) saturate(120%); backdrop-filter: blur(18px) saturate(120%);
+  border: 1px solid rgba(248, 245, 239, .18);
+  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: rgba(248, 244, 237, .9); box-shadow: 0 0 0 1.5px rgba(207, 97, 62, .6), 0 10px 24px -18px rgba(0, 0, 0, .55); }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -18px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .28); }
+}
+body:not(.is-home) .cpu-head { background: rgba(61, 57, 53, .6); border: 1px solid rgba(248, 245, 239, .06); box-shadow: none; }
+body:not(.is-home) .site-header { box-shadow: none; background: rgba(61, 57, 53, .82); border-bottom-color: rgba(248, 245, 239, .08); }
+/* ボタン・札の影も控えめに */
+body:not(.is-home) .btn { box-shadow: 0 6px 14px -10px rgba(0, 0, 0, .6); }
+body:not(.is-home) .btn-primary { box-shadow: 0 8px 18px -12px rgba(207, 97, 62, .7); }
+body:not(.is-home) .btn-blue { box-shadow: 0 8px 18px -12px rgba(0, 0, 0, .55); }
+body:not(.is-home) .fslot .fcard .kcard { box-shadow: 0 10px 20px -16px rgba(0, 0, 0, .75); }
+body:not(.is-home) .vs { box-shadow: 0 0 0 1px rgba(248, 245, 239, .35), 0 10px 22px -18px rgba(0, 0, 0, .6); }
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .fsize button[aria-checked="true"] { box-shadow: none; }
+body:not(.is-home) .field.is-open .take-btn:not(:disabled) { box-shadow: 0 6px 14px -10px rgba(207, 97, 62, .7); }
+
+/* =========================================================
+   2026-12-18 その4：米白の板をもっと透かす（地の深炭茶がうっすら透ける）
+   ========================================================= */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: linear-gradient(180deg, rgba(246, 241, 233, .64), rgba(240, 234, 224, .56));
+  -webkit-backdrop-filter: blur(14px) saturate(115%); backdrop-filter: blur(14px) saturate(115%);
+  border: 1px solid rgba(248, 245, 239, .22);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: rgba(248, 244, 237, .74); }
+
+/* =========================================================
+   2026-12-18 その5：浮かぶ板を「スモークガラス」に（参考画像の暗い半透明＋細い光の縁）
+   米白の板 → 深炭茶の上に浮かぶ、少し明るい半透明の黒ガラス。文字は暖白
+   ========================================================= */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  --ink: #f3eee6; --ink-soft: rgba(243, 238, 230, .62);
+  color: #f3eee6;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, .05) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(110%); backdrop-filter: blur(20px) saturate(110%);
+  border: 1px solid rgba(255, 255, 255, .16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 12px 28px -20px rgba(0, 0, 0, .7);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: rgba(255, 255, 255, .14); box-shadow: 0 0 0 1.5px rgba(239, 138, 99, .75), inset 0 1px 0 rgba(255, 255, 255, .14); }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover { background: rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 14px 30px -20px rgba(0, 0, 0, .75); }
+}
+/* 板の中の文字・ふりがな */
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .io,
+    body:not(.is-home) .know, body:not(.is-home) .notice, body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q,
+    body:not(.is-home) .mp-talk, body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat)
+  :is(h1, h2, h3, h4, p, li, label, legend, strong, b, span, small, figcaption, dt, dd, .hint, .reader-text, .know-t, .know-title) { color: inherit; }
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .io,
+    body:not(.is-home) .know, body:not(.is-home) .notice, body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q,
+    body:not(.is-home) .mp-talk, body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat)
+  :is(p, .hint, small, rt, figcaption) { color: rgba(243, 238, 230, .66); }
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .know, body:not(.is-home) .io) :is(h1, h2, h3, h4, .reader-text, .know-t, strong) { color: #f3eee6; }
+/* 板の中のボタン・チップ：同じスモークガラス（選択中・主ボタンは陶紅のまま） */
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn),
+body:not(.is-home) main .chip:not([aria-pressed="true"]), body:not(.is-home) main .fsize button:not([aria-checked="true"]),
+body:not(.is-home) .modal-box .btn:not(.btn-primary):not(.btn-blue) {
+  background: rgba(255, 255, 255, .08); color: #f3eee6; border: 1px solid rgba(255, 255, 255, .18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn) :is(rt, span, small),
+body:not(.is-home) main .chip:not([aria-pressed="true"]) :is(rt, span, small) { color: inherit; }
+/* 円いアイコン（読み上げ・折りたたみなど） */
+body:not(.is-home) .know-tg, body:not(.is-home) .reader .icon-btn, body:not(.is-home) .reader button:not(.btn-primary) {
+  background: rgba(255, 255, 255, .1); color: #f3eee6; border: 1px solid rgba(255, 255, 255, .2);
+}
+/* 入力欄 */
+body:not(.is-home) main :is(input[type=text], input[type=search], textarea, select) {
+  background: rgba(0, 0, 0, .18); color: #f3eee6; border: 1px solid rgba(255, 255, 255, .18);
+}
+/* 区切り線 */
+body:not(.is-home) .know-body, body:not(.is-home) .know hr { border-color: rgba(255, 255, 255, .12); }
+/* ヘッダーもスモークに合わせる */
+body:not(.is-home) .site-header { background: rgba(48, 45, 42, .72); border-bottom: 1px solid rgba(255, 255, 255, .08); }
+/* すりガラス非対応ブラウザ */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+  body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice, body:not(.is-home) .hl-cards > *,
+  body:not(.is-home) main .text-block, body:not(.is-home) .gstat { background: #4a4541; }
+}
+/* その5 補足：選択肢・段階ラベルもスモークに */
+body:not(.is-home) .opt span { background: rgba(255, 255, 255, .08); color: #f3eee6; border: 1px solid rgba(255, 255, 255, .18); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+body:not(.is-home) .opt span rt, body:not(.is-home) .opt span small { color: rgba(243, 238, 230, .66); }
+body:not(.is-home) .opt input:checked + span { background: linear-gradient(135deg, #e07d57, #c7573a); color: #fff; border-color: rgba(255, 255, 255, .3); box-shadow: 0 8px 18px -12px rgba(207, 97, 62, .8); }
+body:not(.is-home) .opt input:checked + span :is(rt, small) { color: rgba(255, 255, 255, .85); }
+body:not(.is-home) .gs-stage { background: rgba(255, 255, 255, .14); color: #f3eee6; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15); }
+body:not(.is-home) .gs-stage.st-think { background: rgba(224, 160, 127, .35); }
+body:not(.is-home) .gs-stage.st-discuss { background: rgba(250, 235, 206, .22); }
+
+/* =========================================================
+   2026-12-18 その6：スモークガラスを背景からはっきり浮かせる
+   （地は無地なので、上が明るく下が透ける面＋光る縁＋下の影で「ガラス板」に見せる）
+   ========================================================= */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: linear-gradient(165deg, rgba(255, 255, 255, .17) 0%, rgba(255, 255, 255, .07) 45%, rgba(255, 255, 255, .04) 75%, rgba(255, 255, 255, .08) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(115%); backdrop-filter: blur(24px) saturate(115%);
+  border: 1px solid rgba(255, 255, 255, .24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .32),
+    inset 0 -1px 0 rgba(255, 255, 255, .06),
+    inset 0 0 22px rgba(255, 255, 255, .04),
+    0 22px 40px -24px rgba(0, 0, 0, .85), 0 2px 8px rgba(0, 0, 0, .22);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: linear-gradient(165deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .09)); }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover {
+    background: linear-gradient(165deg, rgba(255, 255, 255, .21) 0%, rgba(255, 255, 255, .09) 60%, rgba(255, 255, 255, .1) 100%);
+  }
+}
+/* 板の中のボタン・選択肢も少しだけ縁を明るく */
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn),
+body:not(.is-home) main .chip:not([aria-pressed="true"]), body:not(.is-home) main .fsize button:not([aria-checked="true"]),
+body:not(.is-home) .opt input:not(:checked) + span {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .05));
+  border-color: rgba(255, 255, 255, .24); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+
+/* =========================================================
+   2026-12-18 その7：白の透け感をさらに強く（白いすりガラス寄り）
+   ========================================================= */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: linear-gradient(165deg, rgba(255, 255, 255, .26) 0%, rgba(255, 255, 255, .14) 45%, rgba(255, 255, 255, .10) 75%, rgba(255, 255, 255, .15) 100%);
+  border: 1px solid rgba(255, 255, 255, .32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .42),
+    inset 0 -1px 0 rgba(255, 255, 255, .08),
+    inset 0 0 26px rgba(255, 255, 255, .06),
+    0 22px 40px -24px rgba(0, 0, 0, .85), 0 2px 8px rgba(0, 0, 0, .22);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: linear-gradient(165deg, rgba(255, 255, 255, .32), rgba(255, 255, 255, .16)); }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover {
+    background: linear-gradient(165deg, rgba(255, 255, 255, .30) 0%, rgba(255, 255, 255, .17) 60%, rgba(255, 255, 255, .18) 100%);
+  }
+}
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn),
+body:not(.is-home) main .chip:not([aria-pressed="true"]), body:not(.is-home) main .fsize button:not([aria-checked="true"]),
+body:not(.is-home) .opt input:not(:checked) + span {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .09));
+  border-color: rgba(255, 255, 255, .32); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3);
+}
+
+/* =========================================================
+   2026-12-18 その8：背景・板・UI の調和
+   ・ガラスの白を「暖かい米白」に（深炭茶の上で灰色っぽく浮かない）
+   ・文字も暖白にそろえる
+   ・ヘッダー／設定バー／状態バー／比分も同じガラスの仲間に
+   ========================================================= */
+body:not(.is-home) { --glass-ink: #f6eee2; --glass-ink-2: rgba(246, 238, 226, .64); }
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  color: var(--glass-ink);
+  background: linear-gradient(165deg, rgba(255, 244, 226, .22) 0%, rgba(255, 244, 226, .12) 45%, rgba(255, 244, 226, .08) 78%, rgba(255, 244, 226, .12) 100%);
+  border: 1px solid rgba(255, 240, 218, .26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 232, .38),
+    inset 0 0 24px rgba(255, 240, 220, .05),
+    0 20px 38px -24px rgba(20, 16, 12, .8), 0 2px 8px rgba(20, 16, 12, .2);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: linear-gradient(165deg, rgba(255, 244, 226, .3), rgba(255, 244, 226, .14)); }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover { background: linear-gradient(165deg, rgba(255, 244, 226, .28), rgba(255, 244, 226, .14)); }
+}
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .know, body:not(.is-home) .io, body:not(.is-home) .gstat)
+  :is(h1, h2, h3, h4, .reader-text, .know-t, strong, label) { color: var(--glass-ink); }
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .know, body:not(.is-home) .io, body:not(.is-home) .gstat)
+  :is(p, .hint, small, rt, figcaption) { color: var(--glass-ink-2); }
+/* ページ見出し・説明（板の外）も同じ暖白 */
+body:not(.is-home) main > section > :is(h1, h2), body:not(.is-home) main .page-head :is(h1, h2) { color: var(--glass-ink); }
+body:not(.is-home) main rt { color: var(--glass-ink-2); }
+
+/* ボタン・選択肢・チップ：同じ暖かいガラス */
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn),
+body:not(.is-home) main .chip:not([aria-pressed="true"]), body:not(.is-home) main .fsize button:not([aria-checked="true"]),
+body:not(.is-home) .opt input:not(:checked) + span, body:not(.is-home) .know-tg, body:not(.is-home) .reader button:not(.btn-primary) {
+  background: linear-gradient(180deg, rgba(255, 244, 226, .18), rgba(255, 244, 226, .08));
+  color: var(--glass-ink); border: 1px solid rgba(255, 240, 218, .28); box-shadow: inset 0 1px 0 rgba(255, 246, 232, .28);
+}
+
+/* ヘッダー：背景と同じ色に溶かし、細い線だけで区切る */
+body:not(.is-home) .site-header { background: rgba(61, 57, 53, .86); border-bottom: 1px solid rgba(255, 240, 218, .12); box-shadow: none; }
+body:not(.is-home) .lang-switch { background: rgba(255, 244, 226, .08); border: 1px solid rgba(255, 240, 218, .28); }
+body:not(.is-home) .lang-switch button { background: transparent; color: var(--glass-ink); }
+body:not(.is-home) .lang-switch button + button { border-left-color: rgba(255, 240, 218, .2); }
+body:not(.is-home) .lang-switch button[aria-pressed="true"] { background: rgba(255, 244, 226, .9); color: #3d3935; }
+body:not(.is-home) .site-footer { background: transparent; color: var(--glass-ink-2); border-top: 1px solid rgba(255, 240, 218, .1); }
+
+/* 設定バー（札の表示サイズ等）は帯にせず背景に置く */
+body:not(.is-home) .cpu-head { background: rgba(61, 57, 53, .72); border: 0; box-shadow: none; }
+
+/* 比分：不透明の米白→同じガラス。リードしている側だけ色が灯る */
+body:not(.is-home) .vs { color: var(--glass-ink); box-shadow: 0 0 0 1px rgba(255, 240, 218, .26), 0 16px 30px -22px rgba(20, 16, 12, .8); border-radius: 16px; }
+body:not(.is-home) .vs .side.you, body:not(.is-home) .vs .side.bot {
+  background: linear-gradient(165deg, rgba(255, 244, 226, .2), rgba(255, 244, 226, .09));
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+}
+body:not(.is-home) .vs .mid { background: rgba(30, 27, 24, .55); }
+body:not(.is-home) .vs .side.you.leading { background: linear-gradient(165deg, rgba(150, 166, 196, .85), rgba(122, 139, 169, .78)); }
+body:not(.is-home) .vs .side.bot.leading { background: linear-gradient(165deg, rgba(224, 125, 87, .88), rgba(199, 87, 58, .8)); }
+body:not(.is-home) .vs .you .pts { color: #b4c2da; }
+body:not(.is-home) .vs .bot .pts { color: #ef8a63; }
+body:not(.is-home) .vs .side.leading .pts { color: #fff; }
+body:not(.is-home) .vs .avatar { background: rgba(255, 244, 226, .9); }
+body:not(.is-home) .vs { background: rgba(61, 57, 53, .55); }
+
+/* =========================================================
+   2026-12-18 その9：「札を取る」の文字をまっすぐに／陶紅のボタンもガラスに
+   ・ふりがな付きの字が上下にずれていた（字ごとに縦中央そろえになっていた）→ 文字の基準線でそろえる
+   ・陶紅のボタン・選択中は、半透明の陶紅ガラス（上が明るく、光る縁）
+   ========================================================= */
+.take-btn { align-items: baseline; flex-wrap: wrap; align-content: center; }
+.take-btn ruby { vertical-align: baseline; }
+
+body:not(.is-home) .btn-primary,
+body:not(.is-home) .field.is-open .take-btn:not(:disabled),
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .fsize button[aria-checked="true"],
+body:not(.is-home) .opt input:checked + span {
+  background: linear-gradient(165deg, rgba(232, 128, 90, .62) 0%, rgba(207, 97, 62, .46) 55%, rgba(199, 87, 58, .52) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%); backdrop-filter: blur(16px) saturate(130%);
+  color: #fff7ef;
+  border: 1px solid rgba(255, 196, 168, .5);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 210, .5), inset 0 0 18px rgba(255, 190, 160, .12), 0 10px 22px -16px rgba(150, 60, 30, .8);
+}
+body:not(.is-home) .btn-primary :is(rt, span, small),
+body:not(.is-home) .field.is-open .take-btn:not(:disabled) rt,
+body:not(.is-home) .chip[aria-pressed="true"] rt, body:not(.is-home) .fsize button[aria-checked="true"] rt,
+body:not(.is-home) .opt input:checked + span :is(rt, small) { color: rgba(255, 247, 239, .85); }
+@media (hover: hover) and (pointer: fine) {
+  body:not(.is-home) .btn-primary:hover, body:not(.is-home) .field.is-open .take-btn:not(:disabled):hover {
+    background: linear-gradient(165deg, rgba(236, 138, 100, .74), rgba(207, 97, 62, .6));
+  }
+}
+/* 読み上げ中（まだ押せない時間）の「札を取る」は、陶紅の縁だけのガラス */
+body:not(.is-home) .field:not(.is-open) .take-btn:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 244, 226, .12), rgba(255, 244, 226, .05));
+  color: #f2b49c; border: 1px solid rgba(239, 138, 99, .55); box-shadow: inset 0 1px 0 rgba(255, 246, 232, .18);
+}
+/* 陶紅ガラス：濁って茶色く見えないよう、色だけ少し濃く */
+body:not(.is-home) .btn-primary,
+body:not(.is-home) .field.is-open .take-btn:not(:disabled),
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .fsize button[aria-checked="true"],
+body:not(.is-home) .opt input:checked + span {
+  background: linear-gradient(165deg, rgba(240, 138, 98, .78) 0%, rgba(214, 100, 64, .6) 55%, rgba(203, 90, 58, .66) 100%);
+}
+
+/* =========================================================
+   2026-12-19 首页：左右の矢印ボタンを深炭棕に（モードボタンとそろえる）。ホバーは陶紅
+   ========================================================= */
+body.is-home .gal-arrow { background: #3d3935; color: #f8f5ef; border: 2px solid #3d3935; box-shadow: 0 10px 22px -14px rgba(30, 20, 15, .6); }
+@media (hover: hover) { body.is-home .gal-arrow:hover { background: #cf613e; border-color: #cf613e; color: #f8f5ef; } }
+
+/* =========================================================
+   2026-12-19 内ページ微調整
+   ・板の中のリンク：青だと深い地で読みにくい → 淡い陶紅
+   ・板の中に板（遊び方の「カルタの札」など）は二重に浮かせず、薄い面だけに
+   ========================================================= */
+body:not(.is-home) main :is(.panel, .io, .know, .notice, .text-block) a:not(.btn):not(.chip) { color: #f2b49c; text-decoration-color: rgba(242, 180, 156, .5); }
+body:not(.is-home) :is(.panel, .io, .text-block) :is(.panel, .io, .notice, .text-block, .hl-cards > *) {
+  background: rgba(255, 244, 226, .06); box-shadow: inset 0 1px 0 rgba(255, 246, 232, .14);
+  border-color: rgba(255, 240, 218, .16); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+
+/* =========================================================
+   2026-12-19 その10：浮かぶ板を「磨りガラス／マット」に
+   首页のフラットでマットな画風に合わせ、透け・光沢・縁の光をやめる。
+   地（#3D3935）より少し明るい不透明な面＋ごく細かい粒子（磨りの質感）＋柔らかい影だけ。
+   ========================================================= */
+body:not(.is-home) {
+  --frost-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat {
+  background: var(--frost-grain) repeat, #4a4541;
+  background-size: 160px 160px, auto;
+  background-blend-mode: soft-light, normal;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 1px solid rgba(255, 240, 218, .07);
+  box-shadow: 0 14px 30px -22px rgba(15, 12, 10, .75);
+}
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: var(--frost-grain) repeat, #544e49; background-size: 160px 160px, auto; background-blend-mode: soft-light, normal; box-shadow: 0 0 0 1.5px #cf613e, 0 14px 30px -22px rgba(15, 12, 10, .75); }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover { background: var(--frost-grain) repeat, #514b46; background-size: 160px 160px, auto; background-blend-mode: soft-light, normal; }
+}
+/* 板の中の板：一段明るい無地の面（影なし） */
+body:not(.is-home) :is(.panel, .io, .text-block) :is(.panel, .io, .notice, .text-block, .hl-cards > *) {
+  background: #544e49; border: 0; box-shadow: none;
+}
+/* ボタン・選択肢・チップ：マットな面（光沢・縁の光なし） */
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn),
+body:not(.is-home) main .chip:not([aria-pressed="true"]), body:not(.is-home) main .fsize button:not([aria-checked="true"]),
+body:not(.is-home) .opt input:not(:checked) + span, body:not(.is-home) .know-tg, body:not(.is-home) .reader button:not(.btn-primary) {
+  background: #5a544f; color: #f6eee2; border: 1px solid transparent; box-shadow: none;
+}
+@media (hover: hover) {
+  body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn):hover,
+  body:not(.is-home) main .chip:not([aria-pressed="true"]):hover { background: #655e58; }
+}
+/* 陶紅：首页と同じフラットな陶紅 */
+body:not(.is-home) .btn-primary,
+body:not(.is-home) .field.is-open .take-btn:not(:disabled),
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .fsize button[aria-checked="true"],
+body:not(.is-home) .opt input:checked + span {
+  background: #cf613e; color: #fff7ef; border: 1px solid transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 8px 18px -14px rgba(120, 45, 20, .8);
+}
+@media (hover: hover) and (pointer: fine) {
+  body:not(.is-home) .btn-primary:hover, body:not(.is-home) .field.is-open .take-btn:not(:disabled):hover { background: #b9532f; }
+}
+body:not(.is-home) .field:not(.is-open) .take-btn:not(:disabled) { background: #4a4541; color: #f2b49c; border: 1px solid rgba(239, 138, 99, .6); box-shadow: none; }
+body:not(.is-home) .take-btn:disabled { background: #46413d; color: rgba(246, 238, 226, .35); border: 1px solid transparent; box-shadow: none; }
+body:not(.is-home) .gs-stage { background: #5a544f; box-shadow: none; }
+/* 入力欄 */
+body:not(.is-home) main :is(input[type=text], input[type=search], textarea, select) { background: #3f3a36; border: 1px solid rgba(255, 240, 218, .12); }
+/* ヘッダー・語切替・比分もマットに */
+body:not(.is-home) .site-header { background: #3d3935; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 1px solid rgba(255, 240, 218, .08); }
+body:not(.is-home) .lang-switch { background: transparent; border: 1px solid rgba(255, 240, 218, .3); -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:not(.is-home) .lang-switch button[aria-pressed="true"] { background: #f3e9da; color: #3d3935; }
+body:not(.is-home) .cpu-head { background: #3d3935; }
+body:not(.is-home) .vs { background: #4a4541; box-shadow: 0 0 0 1px rgba(255, 240, 218, .07), 0 14px 30px -22px rgba(15, 12, 10, .75); }
+body:not(.is-home) .vs .side.you, body:not(.is-home) .vs .side.bot { background: #4a4541; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:not(.is-home) .vs .mid { background: #2f2b28; }
+body:not(.is-home) .vs .side.you.leading { background: #8797b3; }
+body:not(.is-home) .vs .side.bot.leading { background: #cf613e; }
+
+/* 2026-12-19 その11：悬浮板块に極細の暖瓷白（#F8F5EF）の縁 */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat, body:not(.is-home) .vs {
+  border: 1px solid rgba(248, 245, 239, .55);
+}
+body:not(.is-home) .vs { box-shadow: 0 14px 30px -22px rgba(15, 12, 10, .75); }
+
+/* =========================================================
+   2026-12-19 その12：首页以外の地を暖瓷白（#F7F4EE）に。
+   浮かぶ板は明るい紙色の平面＋炭棕（#3D3935）の細い線。影・透け・光沢なし（首页のフラットな画風に合わせる）
+   ここより前の暗い地用の指定（その1〜11）はこのブロックで上書きする
+   ========================================================= */
+body:not(.is-home) { --glass-ink: #3d3935; --glass-ink-2: #6f655c; --ink-line: #3d3935; color: #3d3935; }
+body:not(.is-home)::before { background: #f7f4ee; }
+/* ヘッダー・メニュー・フッター */
+body:not(.is-home) .site-header { background: #f7f4ee; border-bottom: 1px solid rgba(61, 57, 53, .14); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:not(.is-home) .logo, body:not(.is-home) .logo-en { color: #3d3935; }
+body:not(.is-home) .menu-btn span { background: #3d3935; }
+body:not(.is-home) .site-nav a, body:not(.is-home) .site-nav button:not(.lang-switch button) { color: #3d3935; }
+@media (max-width: 899px) {
+  body:not(.is-home) .site-nav { background: #f7f4ee; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: #3d3935; }
+  body:not(.is-home) .site-nav a:hover, body:not(.is-home) .site-nav button:hover { background: #efe9df; }
+}
+body:not(.is-home) .lang-switch { background: transparent; border: 1.5px solid #3d3935; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:not(.is-home) .lang-switch button { background: transparent; color: #3d3935; }
+body:not(.is-home) .lang-switch button + button { border-left-color: #3d3935; }
+body:not(.is-home) .lang-switch button[aria-pressed="true"] { background: #3d3935; color: #f8f5ef; }
+body:not(.is-home) .site-footer { background: transparent; color: #6f655c; border-top: 1px solid rgba(61, 57, 53, .14); }
+
+/* 地の上の文字 */
+body:not(.is-home) main :is(h1, h2, h3, h4, label, legend, strong) { color: #3d3935; }
+body:not(.is-home) main :is(p, li, dd, figcaption) { color: #3d3935; }
+body:not(.is-home) main :is(.lead, .hint, small, .fsize-lbl) { color: #6f655c; }
+body:not(.is-home) main rt { color: inherit; opacity: .75; }
+body:not(.is-home) main a:not(.btn):not(.chip):not(.gal-frame) { color: #cf613e; text-decoration-color: rgba(207, 97, 62, .45); }
+
+/* 浮かぶ板 */
+body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader,
+body:not(.is-home) .io, body:not(.is-home) .know, body:not(.is-home) .notice,
+body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q, body:not(.is-home) .mp-talk,
+body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat, body:not(.is-home) .vs {
+  color: #3d3935;
+  background: #fcfaf6;
+  background-blend-mode: normal;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: 1px solid #3d3935;
+  box-shadow: none;
+}
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .io,
+    body:not(.is-home) .know, body:not(.is-home) .notice, body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q,
+    body:not(.is-home) .mp-talk, body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat)
+  :is(h1, h2, h3, h4, label, strong, b, span, li, dt, dd, .reader-text, .know-t, .know-title) { color: #3d3935; }
+:is(body:not(.is-home) .panel, body:not(.is-home) .entry-card, body:not(.is-home) .mode-card, body:not(.is-home) .reader, body:not(.is-home) .io,
+    body:not(.is-home) .know, body:not(.is-home) .notice, body:not(.is-home) .hl-cards > *, body:not(.is-home) .hl-lead, body:not(.is-home) .discuss-q,
+    body:not(.is-home) .mp-talk, body:not(.is-home) main .text-block, body:not(.is-home) .stage-yomi, body:not(.is-home) .gstat)
+  :is(p, .hint, small, figcaption) { color: #6f655c; }
+body:not(.is-home) .entry-card[aria-pressed="true"] { background: #fff; box-shadow: 0 0 0 1.5px #cf613e; border-color: #cf613e; }
+@media (hover: hover) {
+  body:not(.is-home) .entry-card:hover, body:not(.is-home) .mode-card:hover { background: #fff; }
+}
+/* 板の中の板：線なしの一段濃い紙色 */
+body:not(.is-home) :is(.panel, .io, .text-block) :is(.panel, .io, .notice, .text-block, .hl-cards > *) { background: #f3eee5; border: 0; box-shadow: none; }
+
+/* ボタン・選択肢：線の細いアウトライン。選ぶと陶紅 */
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn),
+body:not(.is-home) .modal-box .btn:not(.btn-primary):not(.btn-blue),
+body:not(.is-home) main .chip:not([aria-pressed="true"]), body:not(.is-home) main .fsize button:not([aria-checked="true"]),
+body:not(.is-home) .opt input:not(:checked) + span, body:not(.is-home) .know-tg, body:not(.is-home) .reader button:not(.btn-primary) {
+  background: transparent; color: #3d3935; border: 1px solid #3d3935; box-shadow: none;
+}
+body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn) :is(rt, span, small),
+body:not(.is-home) main .chip:not([aria-pressed="true"]) :is(rt, span, small),
+body:not(.is-home) .opt input:not(:checked) + span :is(rt, small) { color: inherit; }
+@media (hover: hover) {
+  body:not(.is-home) main .btn:not(.btn-primary):not(.btn-blue):not(.take-btn):hover,
+  body:not(.is-home) main .chip:not([aria-pressed="true"]):hover,
+  body:not(.is-home) .opt input:not(:checked) + span:hover { background: #efe9df; }
+}
+body:not(.is-home) .btn-primary,
+body:not(.is-home) .field.is-open .take-btn:not(:disabled),
+body:not(.is-home) .chip[aria-pressed="true"], body:not(.is-home) .fsize button[aria-checked="true"],
+body:not(.is-home) .opt input:checked + span {
+  background: #cf613e; color: #fff7ef; border: 1px solid #cf613e; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+body:not(.is-home) .btn-primary :is(rt, span, small), body:not(.is-home) .chip[aria-pressed="true"] rt,
+body:not(.is-home) .fsize button[aria-checked="true"] rt, body:not(.is-home) .opt input:checked + span :is(rt, small),
+body:not(.is-home) .field.is-open .take-btn:not(:disabled) rt { color: inherit; opacity: .85; }
+@media (hover: hover) and (pointer: fine) {
+  body:not(.is-home) .btn-primary:hover, body:not(.is-home) .field.is-open .take-btn:not(:disabled):hover { background: #b9532f; border-color: #b9532f; }
+}
+body:not(.is-home) .btn-blue { background: #8797b3; color: #fff; border: 1px solid #8797b3; box-shadow: none; }
+body:not(.is-home) .btn-ghost { background: transparent; color: #3d3935; border-color: #3d3935; }
+/* 札の場の「札を取る」 */
+body:not(.is-home) .field:not(.is-open) .take-btn:not(:disabled) { background: transparent; color: #cf613e; border: 1px solid #cf613e; box-shadow: none; }
+body:not(.is-home) .take-btn:disabled { background: transparent; color: rgba(61, 57, 53, .35); border: 1px solid rgba(61, 57, 53, .22); box-shadow: none; }
+body:not(.is-home) .fslot .fcard .kcard { box-shadow: 0 10px 20px -14px rgba(61, 57, 53, .45); }
+body:not(.is-home) :is(.gal-cap, .card-cap, .grid figcaption) { color: #3d3935; }
+body:not(.is-home) .slot .empty { background: transparent; border: 1px dashed rgba(61, 57, 53, .45); color: #6f655c; }
+/* ゲーム上部：設定バー・合図の行・タイムバー */
+body:not(.is-home) .cpu-head { background: #f7f4ee; border: 0; box-shadow: none; }
+body:not(.is-home) .gs-stage { background: #efe9df; color: #3d3935; box-shadow: none; }
+body:not(.is-home) .gs-stage.st-think { background: #f4d9cc; }
+body:not(.is-home) .gs-stage.st-discuss { background: #faebce; }
+body:not(.is-home) .cue .status-line { color: #3d3935; }
+body:not(.is-home) .cue .status-line.reading { color: #6f655c; }
+body:not(.is-home) .cue .status-line.soon { color: #7a8ba9; }
+body:not(.is-home) .cue .status-line.go, body:not(.is-home) .cue .status-line.bad { color: #cf613e; }
+body:not(.is-home) .cue-time { color: #cf613e; border-left-color: rgba(61, 57, 53, .2); }
+body:not(.is-home) .cue[data-stage="think"] .cue-time { color: #7a8ba9; }
+body:not(.is-home) .timebar { background: rgba(61, 57, 53, .1); box-shadow: none; }
+/* 比分 */
+body:not(.is-home) .vs { border-radius: 16px; overflow: hidden; }
+body:not(.is-home) .vs .side.you, body:not(.is-home) .vs .side.bot { background: #fcfaf6; color: #3d3935; -webkit-backdrop-filter: none; backdrop-filter: none; }
+body:not(.is-home) .vs .mid { background: #3d3935; color: #f8f5ef; }
+body:not(.is-home) .vs .you .pts { color: #7a8ba9; }
+body:not(.is-home) .vs .bot .pts { color: #cf613e; }
+body:not(.is-home) .vs .side.you.leading { background: #8797b3; color: #fff; }
+body:not(.is-home) .vs .side.bot.leading { background: #cf613e; color: #fff; }
+body:not(.is-home) .vs .side.leading .pts { color: #fff; }
+/* 入力欄 */
+body:not(.is-home) main :is(input[type=text], input[type=search], textarea, select) { background: #fff; color: #3d3935; border: 1px solid rgba(61, 57, 53, .4); }
+/* その12 補足：ふりがな・札一覧の名前・比分の「リード」 */
+body:not(.is-home) main rt, body:not(.is-home) .panel rt, body:not(.is-home) .site-footer rt { color: #6f655c; opacity: 1; }
+body:not(.is-home) :is(.btn-primary, .chip[aria-pressed="true"], .fsize button[aria-checked="true"], .opt input:checked + span, .field.is-open .take-btn:not(:disabled), .vs .side.leading, .lang-switch button[aria-pressed="true"]) rt { color: inherit; opacity: .85; }
+body:not(.is-home) .grid-item, body:not(.is-home) .grid-item .meta, body:not(.is-home) .grid-item .name { color: #3d3935; }
+body:not(.is-home) .vs { overflow: visible; }
+body:not(.is-home) .vs .side.you { border-radius: 15px 0 0 15px; }
+body:not(.is-home) .vs .side.bot { border-radius: 0 15px 15px 0; }
+/* その12 補足2：暗い地用の強い指定（:is(…) 付き）に負けないよう :root で一段強く */
+:root body:not(.is-home) main { color: #3d3935; }
+:root body:not(.is-home) main :is(h1, h2, h3, h4, legend, label, strong, b, li, dt, dd, .page-title, .reader-text, .know-t, .know-title) { color: #3d3935; }
+:root body:not(.is-home) main :is(p, .hint, .lead, small, figcaption) { color: #6f655c; }
+:root body:not(.is-home) main .about p, :root body:not(.is-home) main .text-block p { color: #3d3935; }
+:root body:not(.is-home) :is(main, .site-footer) rt { color: #6f655c; opacity: 1; }
+:root body:not(.is-home) :is(.btn-primary, .btn-blue, .chip[aria-pressed="true"], .fsize button[aria-checked="true"], .opt input:checked + span, .field.is-open .take-btn:not(:disabled), .vs .side.leading, .gs-stage.st-read, .gs-stage.st-grab, .gs-stage.st-retry, .site-nav a[aria-current="page"]) :is(rt, span, small, b) { color: inherit; }
+:root body:not(.is-home) :is(.btn-primary, .chip[aria-pressed="true"], .fsize button[aria-checked="true"], .opt input:checked + span, .field.is-open .take-btn:not(:disabled)) { color: #fff7ef; }
+:root body:not(.is-home) .cue .status-line.go, :root body:not(.is-home) .cue .status-line.bad { color: #cf613e; }
+:root body:not(.is-home) .cue .status-line.reading { color: #6f655c; }
+:root body:not(.is-home) .cue .status-line.soon { color: #7a8ba9; }
+:root body:not(.is-home) main .vs .side.leading :is(.name, .pts, span, b) { color: #fff; }
+:root body:not(.is-home) main .vs .you .pts { color: #7a8ba9; }
+:root body:not(.is-home) main .vs .bot .pts { color: #cf613e; }
+:root body:not(.is-home) main .vs .side.leading .pts { color: #fff; }
+:root body:not(.is-home) main .vs .mid, :root body:not(.is-home) main .vs .mid * { color: #f8f5ef; }
+:root body:not(.is-home) main a:not(.btn):not(.chip):not(.gal-frame) { color: #cf613e; }
+:root body:not(.is-home) main .entry-card[aria-pressed] :is(h2, h3) { color: #3d3935; }
+:root body:not(.is-home) main .vs .lead-tag { background: #3d3935; color: #f8f5ef; border: 0; }
+:root body:not(.is-home) main .vs .lead-tag * { color: inherit; }
+
+/* =========================================================
+   2026-12-19 その13：撞色 — 陶紅 #CF613E と 霧藍 #8797B3 を面で大きく使う
+   首页（陶紅の壁・霧藍の床）と同じルール：陶紅の上は白い字、霧藍の上は炭棕の字
+   ========================================================= */
+/* ページ見出しの下に陶紅＋霧藍の二色バー */
+:root body:not(.is-home) main .page-title { position: relative; padding-bottom: 14px; }
+:root body:not(.is-home) main .page-title::after { content: ""; display: block; position: absolute; left: 0; bottom: 0; width: 56px; height: 6px; border-radius: 3px; background: #cf613e; box-shadow: 62px 0 0 #8797b3; }
+/* 「遊び方」ボタン：霧藍の面 */
+:root body:not(.is-home) main .help-btn { background: #8797b3; color: #3d3935; border: 1px solid #3d3935; }
+:root body:not(.is-home) main .help-btn :is(rt, span) { color: inherit; }
+/* みんなで対戦の入口：作る＝陶紅、参加＝霧藍 */
+:root body:not(.is-home) main .entry-card:nth-of-type(1) { background: #cf613e; border-color: #3d3935; }
+:root body:not(.is-home) main .entry-card:nth-of-type(1) :is(h2, h3, p, span, b, strong, rt) { color: #fff7ef; }
+:root body:not(.is-home) main .entry-card:nth-of-type(2) { background: #8797b3; border-color: #3d3935; }
+:root body:not(.is-home) main .entry-card:nth-of-type(2) :is(h2, h3, p, span, b, strong, rt) { color: #3d3935; }
+:root body:not(.is-home) main .entry-card .mode-icon { background: #fcfaf6; border: 1px solid #3d3935; }
+:root body:not(.is-home) main .entry-card:nth-of-type(1) .mode-icon svg { color: #cf613e; }
+:root body:not(.is-home) main .entry-card:nth-of-type(2) .mode-icon svg { color: #8797b3; }
+/* ゲームの状態バー：霧藍の帯 */
+:root body:not(.is-home) .gstat { background: #8797b3; border-color: #3d3935; }
+:root body:not(.is-home) .gstat, :root body:not(.is-home) .gstat :is(span, b, strong, small) { color: #3d3935; }
+:root body:not(.is-home) .gstat .gs-stage { background: #fcfaf6; color: #3d3935; }
+:root body:not(.is-home) .gstat .gs-stage.st-grab, :root body:not(.is-home) .gstat .gs-stage.st-retry { background: #cf613e; color: #fff7ef; }
+:root body:not(.is-home) .gstat .gs-stage.st-grab *, :root body:not(.is-home) .gstat .gs-stage.st-retry * { color: inherit; }
+/* 比分：あなた＝霧藍、ロボット＝陶紅（いつも色つき）。リードは「リード」札で示す */
+:root body:not(.is-home) main .vs .side.you { background: #8797b3; color: #3d3935; }
+:root body:not(.is-home) main .vs .side.bot { background: #cf613e; color: #fff7ef; }
+:root body:not(.is-home) main .vs .side.you :is(.name, span, b), :root body:not(.is-home) main .vs .you .pts { color: #3d3935; }
+:root body:not(.is-home) main .vs .side.bot :is(.name, span, b), :root body:not(.is-home) main .vs .bot .pts { color: #fff7ef; }
+:root body:not(.is-home) main .vs .avatar { background: #fcfaf6; }
+/* 答えの板：上の段を霧藍の帯に */
+:root body:not(.is-home) .know { overflow: hidden; }
+:root body:not(.is-home) .know .know-top { background: #8797b3; margin: -1px -1px 0; padding-top: 10px; padding-bottom: 10px; border-bottom: 1px solid #3d3935; }
+:root body:not(.is-home) .know .know-top :is(.know-h, .know-h *, .know-title, span, b, strong, small, rt) { color: #3d3935; }
+:root body:not(.is-home) .know .know-tg { background: #fcfaf6; }
+/* 札一覧・遊び方のタブ：選択中は陶紅、他は白い面 */
+:root body:not(.is-home) main .chip:not([aria-pressed="true"]) { background: #fcfaf6; }
+/* フッター：霧藍の帯 */
+:root body:not(.is-home) .site-footer { background: #8797b3; color: #3d3935; border-top: 1px solid #3d3935; }
+:root body:not(.is-home) .site-footer :is(a, span, small, rt, p) { color: #3d3935; }
+/* 自由札の空き枠：霧藍の点線 */
+:root body:not(.is-home) .slot .empty { border: 1.5px dashed #8797b3; background: rgba(135, 151, 179, .08); }
+:root body:not(.is-home) .slot .empty :is(*, rt) { color: #6f7f9c; }
+/* その13 補足 */
+:root body:not(.is-home) main .entry-card .mode-icon { background: #fcfaf6 !important; }
+:root body:not(.is-home) main .vs .avatar, :root body:not(.is-home) main .vs .avatar * { color: inherit; }
+:root body:not(.is-home) main .vs .you .avatar { color: #8797b3; }
+:root body:not(.is-home) main .vs .bot .avatar { color: #cf613e; }
+:root body:not(.is-home) main .vs .side .lead-tag, :root body:not(.is-home) main .vs .side .lead-tag * { background: #3d3935; color: #f8f5ef; }
+:root body:not(.is-home) main .vs .side .lead-tag * { background: transparent; }
+:root body:not(.is-home) .know { padding: 0; }
+:root body:not(.is-home) .know .know-top { margin: 0; padding: 10px 12px; }
+:root body:not(.is-home) .know .know-body { padding: 8px 12px 10px; }
+@media (min-width: 760px) {
+  :root body:not(.is-home) .know .know-top { padding: 14px 22px; }
+  :root body:not(.is-home) .know .know-body { padding: 14px 22px 18px; }
+}
+:root body:not(.is-home) main .btn.help-btn.help-btn { background: #8797b3; color: #3d3935; border: 1px solid #3d3935; }
+:root body:not(.is-home) main .vs .side.you .avatar.avatar { color: #8797b3; background: #fcfaf6; }
+:root body:not(.is-home) main .vs .side.bot .avatar.avatar { color: #cf613e; background: #fcfaf6; }
+:root body:not(.is-home) main .vs .side .lead-tag.lead-tag, :root body:not(.is-home) main .vs .side .lead-tag.lead-tag * { color: #f8f5ef; }
+:root body:not(.is-home) main .vs .side .lead-tag.lead-tag { background: #3d3935; }
+
+/* =========================================================
+   2026-12-19 その14
+   ① システムのボタン（遊び方・やめる・ヒント等）は言語切りかえと同じ：白地・炭棕の枠・炭棕の字
+   ② ゲーム上部の道具バーを1行に整理：左＝札サイズ（言語切りかえと同じ一体型の切りかえ）、右＝？（遊び方）とやめる
+   ③ フッターの下に 炭棕・陶紅・霧藍 の細い線を重ねた太い帯
+   ========================================================= */
+/* ① システムボタン */
+:root body:not(.is-home) main .btn.btn.help-btn,
+:root body:not(.is-home) main .game-tools .btn.btn,
+:root body:not(.is-home) main .cue .btn.btn,
+:root body:not(.is-home) main #quit.btn,
+:root body:not(.is-home) main .btn-ghost.btn-ghost,
+:root body:not(.is-home) .modal-box .btn.btn:not(.btn-primary):not(.btn-blue) {
+  background: #fff; color: #3d3935; border: 1.5px solid #3d3935; box-shadow: none;
+}
+:root body:not(.is-home) main :is(.help-btn, .game-tools .btn, .cue .btn, #quit, .btn-ghost) :is(rt, span) { color: inherit; }
+@media (hover: hover) {
+  :root body:not(.is-home) main :is(.help-btn, .game-tools .btn, .cue .btn, #quit, .btn-ghost):hover:not(:disabled) { background: #3d3935; color: #f8f5ef; }
+}
+:root body:not(.is-home) main .cue .btn:disabled { opacity: .4; }
+
+/* ② 道具バー：1行 */
+:root body:not(.is-home) .game .game-tools {
+  display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 4px auto 10px;
+}
+:root body:not(.is-home) .game-tools .fsize {
+  display: inline-flex; flex-wrap: nowrap; align-items: stretch; gap: 0; margin-right: auto;
+  border: 1.5px solid #3d3935; border-radius: 999px; overflow: hidden; background: #fff;
+}
+:root body:not(.is-home) .game-tools .fsize-lbl {
+  display: flex; align-items: center; padding: 0 10px 0 14px; font-size: .78rem; color: #6f655c;
+  border-right: 1.5px solid #3d3935; white-space: nowrap;
+}
+:root body:not(.is-home) .game-tools .fsize button,
+:root body:not(.is-home) main .game-tools .fsize button:not([aria-checked="true"]) {
+  min-height: 38px; min-width: 52px; padding: 0 12px; margin: 0; border: 0; border-radius: 0;
+  background: transparent; color: #3d3935; box-shadow: none; font-weight: 700; line-height: 1.1;
+}
+:root body:not(.is-home) .game-tools .fsize button + button { border-left: 1.5px solid #3d3935; }
+:root body:not(.is-home) main .game-tools .fsize button[aria-checked="true"] { background: #3d3935; color: #f8f5ef; border-color: #3d3935; }
+:root body:not(.is-home) main .game-tools .fsize button[aria-checked="true"] rt { color: #f8f5ef; opacity: .85; }
+:root body:not(.is-home) .game-tools .fsize button rt { font-size: .55em; }
+:root body:not(.is-home) .game-tools > .btn { min-height: 41px; padding: 0 16px; white-space: nowrap; flex: none; }
+/* スマホ：見出し文字はしまい、？は丸いアイコンだけに */
+@media (max-width: 599px) {
+  :root body:not(.is-home) .game-tools .fsize-lbl { display: none; }
+  :root body:not(.is-home) .game-tools .fsize button { min-width: 44px; padding: 0 10px; }
+  :root body:not(.is-home) .game-tools [data-help] .lbl { display: none; }
+  :root body:not(.is-home) .game-tools > [data-help].btn { width: 41px; padding: 0; justify-content: center; border-radius: 50%; font-size: 1.05rem; }
+  :root body:not(.is-home) .game-tools > .btn { padding: 0 14px; }
+}
+
+/* ③ フッター：文字は紙色の地、いちばん下に三色の細線を重ねた太い帯 */
+:root body:not(.is-home) .site-footer {
+  background: #f7f4ee; border-top: 1px solid rgba(61, 57, 53, .14); color: #6f655c;
+  padding-bottom: calc(30px + env(safe-area-inset-bottom, 0px)); position: relative;
+}
+:root body:not(.is-home) .site-footer :is(a, span, small, rt, p) { color: #6f655c; }
+:root body:not(.is-home) .site-footer::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
+  background: linear-gradient(180deg, #3d3935 0 6px, #cf613e 6px 12px, #8797b3 12px 18px);
+}
+:root body:not(.is-home) .game .game-tools { width: 100%; }
+
+/* =========================================================
+   2026-12-19 その15
+   ・「遊び方」ボタンはどこでも文字なしの丸い「？」（読み上げ用の名前は aria-label に残す）
+   ・ゲームの状態バーは霧藍をやめ、白地＋炭棕の細い線
+   ========================================================= */
+:root body:not(.is-home) main [data-help] .lbl { display: none; }
+:root body:not(.is-home) main .btn.btn[data-help] {
+  width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; flex: none;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 800; line-height: 1;
+}
+:root body:not(.is-home) main .page-head .btn.btn[data-help] { margin-top: 4px; }
+:root body:not(.is-home) .gstat { background: #fff; border: 1px solid #3d3935; }
+:root body:not(.is-home) .gstat, :root body:not(.is-home) .gstat :is(span, b, strong, small) { color: #3d3935; }
+:root body:not(.is-home) .gstat .gs-stage { background: #efe9df; color: #3d3935; }
+:root body:not(.is-home) .gstat .gs-stage.st-read { background: #8797b3; color: #3d3935; }
+:root body:not(.is-home) .gstat .gs-stage.st-grab, :root body:not(.is-home) .gstat .gs-stage.st-retry { background: #cf613e; color: #fff7ef; }
+:root body:not(.is-home) .gstat .gs-stage :is(rt, span) { color: inherit; }
+
+/* 2026-12-19 その16：札サイズ切りかえの文字を工整に
+   ふりがながあると字と字の間が広がって不ぞろいに見えていた → ふりがなは字の真上に重ねて置き、本文の字間は詰めたまま。
+   見出し・小・標準・大 の本文はすべて同じ高さの線にそろえる */
+:root body:not(.is-home) .game-tools .fsize :is(.fsize-lbl, button) {
+  display: flex; align-items: center; justify-content: center; padding-top: 11px; padding-bottom: 3px;
+  font-size: .82rem; font-weight: 700; line-height: 1; letter-spacing: .02em; white-space: nowrap;
+}
+:root body:not(.is-home) .game-tools .fsize-lbl { color: #3d3935; padding-left: 14px; padding-right: 12px; }
+:root body:not(.is-home) .game-tools .fsize ruby { position: relative; display: inline-block; line-height: 1; ruby-position: over; }
+:root body:not(.is-home) .game-tools .fsize rt {
+  position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 1px;
+  font-size: 8.5px; font-weight: 500; line-height: 1; letter-spacing: 0; white-space: nowrap; text-align: center;
+}
+:root body:not(.is-home) .game-tools .fsize rp { display: none; }
+:root body:not(.is-home) .game-tools .fsize :is(.fsize-lbl, button) { align-items: flex-end; padding-top: 0; padding-bottom: 9px; height: 41px; min-height: 41px; }
+:root body:not(.is-home) .game-tools .fsize :is(.fsize-lbl, button) ruby { vertical-align: bottom; }
+@media (max-width: 599px) {
+  :root body:not(.is-home) .game-tools .fsize .fsize-lbl { display: none; }
+}
+:root body:not(.is-home) main .game-tools .fsize button[data-size][role="radio"],
+:root body:not(.is-home) main .game-tools .fsize .fsize-lbl.fsize-lbl {
+  display: flex; align-items: flex-end; justify-content: center;
+  height: 41px; min-height: 41px; padding: 0 12px 10px; line-height: 1; font-size: .82rem;
+}
+:root body:not(.is-home) main .game-tools .fsize .fsize-lbl.fsize-lbl { padding-left: 14px; }
+@media (max-width: 599px) {
+  :root body:not(.is-home) main .game-tools .fsize .fsize-lbl.fsize-lbl { display: none; }
+  :root body:not(.is-home) main .game-tools .fsize button[data-size][role="radio"] { padding: 0 11px 10px; }
+}
+:root body:not(.is-home) .gstat .gs-stage.st-read { background: #3d3935; color: #f8f5ef; }
+
+/* 2026-12-19 その17：上のメニューの「いまのページ」は炭棕の地に白い字（陶紅をやめる） */
+:root .site-nav a[aria-current="page"], :root body:not(.is-home) .site-nav a[aria-current="page"] { background: #3d3935; color: #f8f5ef; border-color: #3d3935; }
+:root .site-nav a[aria-current="page"] :is(rt, span) { color: #f8f5ef; }
+
+/* =========================================================
+   2026-12-19 その18
+   ① ロゴ：WORLD KARUTA（大）＋ ATARIMAE（小）。すべて英語
+   ② フッター：2行をまん中にそろえて対称に（タイトル／説明）。ふりがなは字の真上に重ね、字間を乱さない
+   ③ 消印の丸い飾り（遊び方の板・札の手紙ウィンドウの右上）をすべて取る
+   ========================================================= */
+.logo-text { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1; gap: 3px; }
+.logo-en { white-space: nowrap; line-height: .95; }
+.logo-sub {
+  font-family: "Anton", "Impact", "Arial Narrow", sans-serif; font-weight: 400;
+  font-size: .56rem; letter-spacing: .34em; line-height: 1; opacity: .75; padding-left: 1px;
+}
+:root body:not(.is-home) .logo-sub { color: #3d3935; }
+@media (max-width: 599px) { .logo-en { font-size: 1.2rem; } .logo-sub { font-size: .5rem; letter-spacing: .3em; } }
+
+:root .site-footer p {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  margin: 0 auto; text-align: center; line-height: 1.2;
+}
+:root .site-footer .ft-title { font-weight: 700; font-size: .92rem; letter-spacing: .12em; color: #3d3935; }
+:root .site-footer .ft-sub { font-size: .76rem; letter-spacing: .1em; color: #6f655c; }
+:root .site-footer .ft-title, :root .site-footer .ft-sub { padding-top: .9em; }
+:root .site-footer ruby { position: relative; display: inline-block; line-height: 1; }
+:root .site-footer rt { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 2px;
+  font-size: 8px; letter-spacing: 0; line-height: 1; white-space: nowrap; opacity: 1; }
+:root body:not(.is-home) .site-footer .ft-title, :root body:not(.is-home) .site-footer .ft-title * { color: #3d3935; }
+
+.letter::before, .modal-box.is-letter::before, .letter::after, .modal-box.is-letter::after { content: none !important; display: none !important; }
+
+/* =========================================================
+   2026-12-19 その19：見出しの区切りを上質に（陶紅＋霧藍の短い2本線をやめる）
+   高級ブランドのサイトによくある作り：見出しの上に字間の広い小さな英字ラベル（短い線つき）、
+   見出しの下はページ幅いっぱいの髪の毛ほどの細い線＋ゆったりした余白
+   ========================================================= */
+:root body:not(.is-home) main .page-title::after { content: none; display: none; }
+:root body:not(.is-home) main .page-title { padding-bottom: 0; }
+:root body:not(.is-home) main .page-head {
+  align-items: flex-end; padding-bottom: 18px; margin-bottom: 22px;
+  border-bottom: 1px solid rgba(61, 57, 53, .22);
+}
+:root body:not(.is-home) main .page-head .page-title { margin-bottom: 0; }
+:root body:not(.is-home) main .page-head .btn[data-help] { margin-top: 0; margin-bottom: 2px; }
+:root body:not(.is-home) main .page-title::before,
+:root body:not(.is-home) main .lead-en {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 14px;
+  font-family: "Anton", "Impact", "Arial Narrow", sans-serif; font-weight: 400;
+  font-size: 11px; letter-spacing: .32em; line-height: 1; color: #6f655c; text-transform: uppercase;
+}
+/* ラベルの前の短い線 */
+:root body:not(.is-home) main .page-title::before { background: linear-gradient(#3d3935, #3d3935) left center / 22px 1px no-repeat; padding-left: 32px; }
+:root body:not(.is-home) main .lead-en { background: linear-gradient(#3d3935, #3d3935) left center / 22px 1px no-repeat; padding-left: 32px; }
+:root body[data-route="cards"]:not(.is-home) main .page-title::before { content: "All Cards"; }
+:root body[data-route="howto"]:not(.is-home) main .page-title::before { content: "How to Play"; }
+:root body[data-route="free"]:not(.is-home) main .page-title::before { content: "Free Cards"; }
+:root body[data-route="present"]:not(.is-home) main .page-title::before { content: "Classroom"; }
+:root body[data-route="cpu"]:not(.is-home) main .page-title::before { content: "vs. Robot"; }
+:root body[data-route="online"]:not(.is-home) main .page-title::before { content: "Play Together"; }
+:root body[data-route="room"]:not(.is-home) main .page-title::before { content: "Play Together"; }
+:root body[data-route="about"]:not(.is-home) main .page-title::before { content: none; display: none; }
+/* 「このカルタについて」は見出しの下に同じ細い線 */
+:root body[data-route="about"] main .page-title { padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid rgba(61, 57, 53, .22); }
+
+/* =========================================================
+   2026-12-19 その20
+   ① フッターの文字を消し、三色の帯だけを残す
+   ② 遊び方のタブ（基本・授業モード・ロボット対戦・みんなで対戦・自由札）を、同じ幅の札で上3つ・下2つの左右対称な2行に
+   ③「ホームに戻る」はどの言語でも同じ位置・同じ大きさ（まん中、最小幅をそろえる）
+   ========================================================= */
+:root .site-footer p { display: none; }
+:root body:not(.is-home) .site-footer { padding: 0; min-height: 18px; border-top: 0; background: transparent; }
+
+:root .help-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+:root .help-tabs .chip {
+  flex: 0 0 calc((100% - 16px) / 3); max-width: calc((100% - 16px) / 3); min-width: 0;
+  justify-content: center; text-align: center; padding-left: 4px; padding-right: 4px; white-space: nowrap;
+}
+@media (min-width: 760px) {
+  :root .help-tabs { flex-wrap: nowrap; }
+  :root .help-tabs .chip { flex: 1 1 0; max-width: none; }
+}
+
+:root body:not(.is-home) main .btn-row:has(> a.btn-primary[href="#/"]) { display: flex; justify-content: center; }
+:root body:not(.is-home) main .btn-row > a.btn-primary[href="#/"] { min-width: 200px; justify-content: center; text-align: center; }
+@media (max-width: 759px) {
+  :root body:not(.is-home) .help-tabs { gap: 6px; }
+  :root body:not(.is-home) .help-tabs .chip.chip {
+    flex: 0 0 calc((100% - 12px) / 3); max-width: calc((100% - 12px) / 3);
+    font-size: .8rem; padding: 0 4px; min-height: 40px; letter-spacing: 0;
+    overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; justify-content: center;
+  }
+}
+/* 消印用にあけていた右の余白も不要に */
+:root .letter .help-tabs, :root .help-tabs { padding-right: 0; }
+:root body .panel.help .help-tabs, :root body .modal-box .help-tabs { padding-right: 0 !important; margin-right: 0; width: 100%; }
+
+/* =========================================================
+   2026-12-19 その21：遊び方の文章の見せ方
+   ・最初の段落（紹介・リード）：箱に入れず、左に陶紅の細い縦線。少し大きく、ゆったりした行間
+   ・あとに続く段落（補足のメモ）：小さめの灰棕の文字＋「※」、上に点線。手順やカードとはっきり区別
+   ========================================================= */
+:root .hl .hl-lead, :root body:not(.is-home) .hl .hl-lead {
+  background: transparent; border: 0; box-shadow: none; border-radius: 0;
+  border-left: 3px solid #cf613e; padding: 2px 0 2px 16px; margin: 4px 0 20px;
+  font-size: 1.02rem; font-weight: 500; line-height: 2; letter-spacing: .02em; color: #3d3935;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+@media (min-width: 760px) { :root .hl .hl-lead, :root body:not(.is-home) .hl .hl-lead { font-size: 1.1rem; } }
+:root .hl .hl-note, :root body:not(.is-home) .hl .hl-note {
+  position: relative; margin: 18px 0 0; padding: 14px 0 0 1.6em;
+  border-top: 1px dashed rgba(61, 57, 53, .28); background: transparent; box-shadow: none; border-radius: 0;
+  font-size: .88rem; font-weight: 400; line-height: 1.9; color: #6f655c;
+}
+:root .hl .hl-note::before { content: "※"; position: absolute; left: 0; top: 14px; color: #cf613e; font-weight: 700; }
+:root .hl .hl-note + .hl-note { border-top: 0; margin-top: 6px; padding-top: 0; }
+:root .hl .hl-note + .hl-note::before { top: 0; }
+:root .hl .hl-note b { color: #3d3935; background: #efe9df; padding: 1px 6px; border-radius: 4px; font-weight: 700; }
+:root .hl :is(.hl-lead, .hl-note) rt { color: #6f655c; }
+:root body .hl .hl-note + .hl-note { border-top: 0; margin-top: -6px; padding-top: 0; }
+:root body .hl .hl-note + .hl-note::before { top: 0; }
+:root body .hl .hl-note b { display: inline-block; white-space: nowrap; }
+/* 遊び方のカード：見出しは炭棕の1行（字間をあけない）、番号は上の小さな陶紅のラベル、本文は小さめの灰棕 */
+:root body .hl .hl-card h3 {
+  display: block; margin: 0 0 8px; font-size: 1rem; font-weight: 800; line-height: 1.5; letter-spacing: .02em; color: #3d3935;
+}
+:root body .hl .hl-card h3 .hl-no {
+  display: block; margin-bottom: 6px; font-family: "Anton", "Impact", "Arial Narrow", sans-serif; font-weight: 400;
+  font-size: 12px; letter-spacing: .24em; line-height: 1; color: #cf613e;
+}
+:root body .hl .hl-card h3 .ic.inline { vertical-align: -2px; margin-right: 4px; }
+:root body .hl .hl-card > p { margin: 0; font-size: .9rem; line-height: 1.95; color: #5c534b; }
+:root body .hl .hl-card > p + p { margin-top: 6px; }
+:root body .modal-box .hl rt, :root body .hl rt { color: #6f655c; opacity: 1; }
+:root body .hl .hl-card h3 rt { color: #6f655c; }
+
+/* =========================================================
+   2026-12-19 その22：遊び方のカードを「1枚ずつめくる」デッキに
+   01 の板 → 02 の板 … 前後のボタン・点・スワイプ・左右キーで切りかえ。
+   めくる時は、いまの板が少し奥へ傾きながら退き、次の板が手前に出てくる
+   ========================================================= */
+.hl-deck { position: relative; width: 100%; max-width: 640px; margin: 4px auto 0; }
+.hl-view { overflow: hidden; perspective: 1400px; padding: 6px 2px 10px; margin: -6px -2px 0; }
+:root body .hl .hl-track {
+  display: flex; flex-wrap: nowrap; gap: 0; grid-template-columns: none;
+  transition: transform .55s cubic-bezier(.22, .61, .36, 1); will-change: transform; transform-style: preserve-3d;
+}
+:root body .hl .hl-track > .hl-slide {
+  flex: 0 0 100%; min-width: 0; height: auto; margin: 0; box-sizing: border-box;
+  transition: transform .55s cubic-bezier(.22, .61, .36, 1), opacity .45s ease; transform-origin: center center;
+}
+:root body .hl .hl-track > .hl-slide.is-before { transform: rotateY(14deg) scale(.9); opacity: .25; transform-origin: right center; }
+:root body .hl .hl-track > .hl-slide.is-after  { transform: rotateY(-14deg) scale(.9); opacity: .25; transform-origin: left center; }
+:root body .hl .hl-track > .hl-slide.is-on { transform: none; opacity: 1; }
+:root body .hl .hl-track > .hl-slide { min-height: 190px; }
+/* ナビ：左右の丸ボタン（白地・炭棕の線）＋まん中に番号と点 */
+.hl-nav { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 10px; margin-top: 12px; }
+.hl-nav > button {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer;
+  background: #fff; color: #3d3935; border: 1.5px solid #3d3935; transition: background .2s, color .2s, opacity .2s;
+}
+@media (hover: hover) { .hl-nav > button:hover:not(:disabled) { background: #3d3935; color: #f8f5ef; } }
+.hl-nav > button:disabled { opacity: .3; cursor: default; }
+.hl-mid { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.hl-count { font-family: "Anton", "Impact", "Arial Narrow", sans-serif; font-size: 12px; letter-spacing: .22em; color: #6f655c; line-height: 1; }
+.hl-count b { font-weight: 400; color: #cf613e; font-size: 15px; }
+.hl-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.hl-dots button { width: 7px; height: 7px; padding: 0; border-radius: 50%; border: 0; background: rgba(61, 57, 53, .22); cursor: pointer; transition: width .3s, background .3s; }
+.hl-dots button[aria-current="true"] { width: 20px; border-radius: 4px; background: #cf613e; }
+/* 牛皮紙の手紙ウィンドウの中でも見やすく */
+.modal-box .hl-nav > button { background: #fffdf8; }
+.modal-box .hl-count { color: #3d3935; }
+@media (prefers-reduced-motion: reduce) {
+  :root body .hl .hl-track, :root body .hl .hl-track > .hl-slide { transition: none; }
+  :root body .hl .hl-track > .hl-slide.is-before, :root body .hl .hl-track > .hl-slide.is-after { transform: none; }
+}
+/* デッキが中身の幅（全カード分）に広がらないように */
+:root body .hl > *, :root body .hl-deck, :root body .hl-view { min-width: 0; max-width: 100%; }
+:root body .hl-deck { width: 100%; }
+@media (min-width: 760px) { :root body .hl-deck { max-width: 640px; } }
+:root body .modal-box { overflow-x: hidden; }
+:root body .hl-view { margin: -6px 0 0; padding: 6px 0 10px; }
+:root body .hl .hl-track > .hl-slide { box-sizing: border-box; }
+
+/* 2026-12-19 その23：めくるカードの文字を大きく、余白をつめる（電脑で「枠が大きく字が小さい」） */
+:root body .hl .hl-track > .hl-slide { min-height: 0; }
+:root body .hl .hl-deck .hl-slide { padding: 20px 22px 18px; }
+:root body .hl .hl-deck .hl-slide h3 { font-size: 1.15rem; margin-bottom: 10px; }
+:root body .hl .hl-deck .hl-slide h3 .hl-no { font-size: 13px; margin-bottom: 8px; }
+:root body .hl .hl-deck .hl-slide > p, :root body .hl .hl-deck .hl-slide li { font-size: 1rem; line-height: 2; color: #3d3935; }
+@media (min-width: 760px) {
+  :root body .hl-deck { max-width: 600px; }
+  :root body .hl .hl-deck .hl-slide { padding: 26px 30px 24px; }
+  :root body .hl .hl-deck .hl-slide h3 { font-size: 1.35rem; }
+  :root body .hl .hl-deck .hl-slide h3 .hl-no { font-size: 14px; }
+  :root body .hl .hl-deck .hl-slide > p, :root body .hl .hl-deck .hl-slide li { font-size: 1.1rem; line-height: 2.05; }
+}
+:root body .hl .hl-track { align-items: flex-start; }
+:root body .hl-view { transition: height .45s cubic-bezier(.22, .61, .36, 1); }
+@media (prefers-reduced-motion: reduce) { :root body .hl-view { transition: none; } }
