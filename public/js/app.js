@@ -295,7 +295,7 @@
   function findCard(id) { return allCards().filter(function (c) { return c.id === id; })[0]; }
   /* ページの見出し：左にタイトル、右上に遊び方ボタン */
   function pageHead(title, help) {
-    return '<div class="page-head"><h1 class="page-title">' + ruby(title) + '</h1><button type="button" class="btn btn-sm help-btn" data-help="' + help + '">？ ' + ruby(T("遊《あそ》び方《かた》")) + "</button></div>";
+    return '<div class="page-head"><h1 class="page-title">' + ruby(title) + '</h1><button type="button" class="btn btn-sm help-btn" data-help="' + help + '" aria-label="' + esc(plain(T("遊《あそ》び方《かた》"))) + '" title="' + esc(plain(T("遊《あそ》び方《かた》"))) + '">？</button></div>';
   }
   function cardName(c) { return INTL ? code(c.kana) + " · " + plain(c.title) : "「" + c.kana + "」" + plain(c.title); }
   function kanaTag(c) { return INTL ? '<span class="code-tag">' + esc(code(c.kana)) + "</span> · " : "「" + esc(c.kana) + "」"; }
@@ -340,6 +340,82 @@
     });
   }
   var fitTimer;
+  /* 短い文は、どの言語でもできるだけ1行に収める
+     ・.one-line をつけた文（最小で元の 62%）と、自動で見つける短い文（段落・見出し・説明・ヒントなど。最小で元の 70%）
+     ・短い＝ふりがなを除いて、日本語・中国語は40字まで、英語は70字まで
+     ・1行に入らないときだけ文字を少し小さくする（11px より小さくはしない）。それでも入らないときは今までどおり折り返す
+     ・読み句・説明文・取り札の場・状態の帯などは対象外 */
+  /* 箇条書き（li）は、1つだけ小さくなると並びが不ぞろいになるので対象にしない */
+  var FIT_AUTO = "main p, main h1, main h2, main h3, main h4, main figcaption, main .hint, " +
+    ".modal-box p, .modal-box h2, .modal-box h3, .modal-box figcaption, .modal-box .hint";
+  var FIT_SKIP = ".yomi-text, .long-text, .know-t, #field, .gstat, .peek, .kcard, .status-line, .go-flash, textarea, input, [contenteditable], .no-fit, .discuss-q p, .mp-talk";
+  function plainLen(el) {
+    var n = 0, w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), t;
+    while ((t = w.nextNode())) { if (!t.parentNode.closest("rt, rp")) n += t.nodeValue.replace(/\s+/g, " ").length; }
+    return n;
+  }
+  /* 何行で表示されているか（ふりがなは数えない）。幅を変えずに測るので、まわりの配置が広がらない */
+  function lineCount(el) {
+    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), t, rg = document.createRange(), bottoms = [], fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+    while ((t = w.nextNode())) {
+      if (!t.nodeValue.trim() || t.parentNode.closest("rt, rp")) continue;
+      rg.selectNodeContents(t);
+      var rs = rg.getClientRects();
+      for (var i = 0; i < rs.length; i++) {
+        if (rs[i].width < 1) continue;
+        var bt = rs[i].bottom, seen = false;
+        for (var j = 0; j < bottoms.length; j++) if (Math.abs(bottoms[j] - bt) < fs * 0.6) { seen = true; break; }
+        if (!seen) bottoms.push(bt);
+      }
+    }
+    return bottoms.length;
+  }
+  function fitOne(el, minRatio) {
+    var sig = el.innerHTML + "|" + (el.parentNode ? el.parentNode.clientWidth : 0);   /* 改行の調整（glue）で中身が変わったときも測りなおす */
+    if (el.__fitSig === sig) return;
+    el.style.fontSize = ""; el.style.whiteSpace = "";
+    if (!el.clientWidth) return;
+    if (lineCount(el) > 1) {
+      var base = parseFloat(getComputedStyle(el).fontSize) || 16, min = Math.max(11, base * minRatio), fs = base;
+      while (lineCount(el) > 1 && fs > min) { fs = Math.max(min, fs - 0.5); el.style.fontSize = fs + "px"; }
+      if (lineCount(el) > 1) el.style.fontSize = "";   /* 小さくしても入らない：元の大きさで折り返す */
+    }
+    el.__fitSig = el.innerHTML + "|" + (el.parentNode ? el.parentNode.clientWidth : 0);
+  }
+  function fitLines() {
+    $$(".one-line").forEach(function (el) { fitOne(el, parseFloat(el.getAttribute("data-fit-min")) || 0.62); });
+    $$(FIT_AUTO).forEach(function (el) {
+      if (el.classList.contains("one-line") || el.closest(FIT_SKIP)) return;
+      if (el.querySelector("p, div, ul, ol, table, h1, h2, h3, h4, br, img, svg:not(.ic svg), button, input, select")) return;
+      var d = getComputedStyle(el).display; if (d !== "block" && d !== "list-item") return;
+      var txt = el.textContent || "", cjk = /[\u3040-\u30ff\u3400-\u9fff]/.test(txt);
+      if (plainLen(el) > (cjk ? 40 : 70)) return;
+      fitOne(el, 0.7);
+    });
+  }
+  var lineTimer = null, lineForce = false;
+  function fitLinesSoon(force) {
+    if (force === true) lineForce = true;
+    clearTimeout(lineTimer);
+    lineTimer = setTimeout(function () {
+      if (lineForce) { lineForce = false; $$(".one-line, " + FIT_AUTO).forEach(function (el) { el.__fitSig = null; }); }
+      fitLines();
+    }, 60);
+  }
+  /* 画面の大きさが変わったとき・文字（フォント）が読み込まれたときは、全部測りなおす */
+  window.addEventListener("resize", function () { fitLinesSoon(true); });
+  window.addEventListener("orientationchange", function () { fitLinesSoon(true); });
+  if (document.fonts) {
+    if (document.fonts.ready) document.fonts.ready.then(function () { fitLinesSoon(true); });
+    if (document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", function () { fitLinesSoon(true); });
+  }
+  /* ゲーム中に何度も書きかわる所（状態の帯・残り時間など）の変化では計算しなおさない */
+  new MutationObserver(function (recs) {
+    for (var i = 0; i < recs.length; i++) {
+      var t = recs[i].target; if (t.nodeType !== 1) t = t.parentNode;
+      if (t && t.closest && !t.closest("#gstat, .peek-stat, #status, #tb, .timebar, #mpTalkT, .wheel")) { fitLinesSoon(); return; }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
   new MutationObserver(function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitFree, 60); })
     .observe(document.body, { childList: true, subtree: true });
   window.addEventListener("resize", function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitFree, 120); });
@@ -449,17 +525,14 @@
       setStatus(textOnly ? ruby(T("読《よ》み句《く》を表示《ひょうじ》しています。お待《ま》ちください。")) : ruby(T("読《よ》み上《あ》げが終《お》わるまでお待《ま》ちください。")), "reading");
       timers.push(setTimeout(function () { setStatus(ruby(T("もうすぐ読《よ》み終《お》わるよ！")), "soon"); }, Math.max(0, left - Math.min(1800, ms * 0.3))));
     }
-    /* 読み終わり：大きな「取って！」 */
+    /* 読み終わり：画面をおおう表示はやめ、上の「合図の行」（左に大きな文・右に残り秒数）を、文字がはずむ動きで目立たせる */
     function go(again) {   /* again：再挑戦のはじまり */
       clear();
       var tb = $("#tb"); if (tb) tb.parentNode.classList.remove("is-reading");
       setStatus(again ? ruby(T("再《さい》チャレンジ！")) : ruby(T("札《ふだ》を取《と》ってください！")), "go");
       Chime.play();
-      var old = $(".go-flash"); if (old) old.remove();
-      var f = document.createElement("div"); f.className = "go-flash"; f.setAttribute("aria-hidden", "true");
-      f.innerHTML = "<span>" + (again ? ruby(T("再《さい》チャレンジ！")) : ruby(T("取《と》って！"))) + "</span>";
-      document.body.appendChild(f);
-      timers.push(setTimeout(function () { f.remove(); }, 1300));
+      var cue = $("#cue");
+      if (cue) { cue.classList.remove("is-go"); void cue.offsetWidth; cue.classList.add("is-go"); }
     }
     /* 実際の読み上げ位置がわかる端末：帯と「もうすぐ」を、その位置に合わせる */
     function progress(frac) {
@@ -469,7 +542,7 @@
       var st = $("#status");
       if (frac >= 0.6 && st && !st.classList.contains("soon") && !st.classList.contains("go")) setStatus(ruby(T("もうすぐ読《よ》み終《お》わるよ！")), "soon");
     }
-    function stop() { clear(); var tb = $("#tb"); if (tb) tb.parentNode.classList.remove("is-reading"); var f = $(".go-flash"); if (f) f.remove(); }
+    function stop() { clear(); var tb = $("#tb"); if (tb) tb.parentNode.classList.remove("is-reading"); }
     return { reading: reading, progress: progress, go: go, stop: stop };
   })();
 
@@ -534,16 +607,56 @@
       '<span class="gs-stage st-' + info.stage + '">' + ruby(T(STAGE_LABEL[info.stage] || "")) + (left ? ' <b class="gs-left">' + left + "</b>" : "") + "</span>" +
       can + '<span class="gs-score">' + (info.score || "") + "</span>";
   }
+  /* 合図の行の右側：残りの秒数（取る時間・考える時間・再チャレンジのときだけ） */
+  var CUE_TIME = '<div class="cue-time" id="cueTime" aria-hidden="true" hidden><b></b><small>' + ruby(T("秒")) + "</small></div>";
+  function cueSync(info) {
+    var cue = $("#cue"), ct = $("#cueTime"); if (!cue || !ct || !info) return;
+    cue.setAttribute("data-stage", info.stage);
+    var show = info.left != null && info.stage !== "discuss";
+    ct.hidden = !show;
+    if (show) { var b = ct.firstChild; if (b.textContent !== String(info.left)) b.textContent = info.left; ct.classList.toggle("low", info.left <= 5 && info.stage !== "think"); }
+  }
   function mmss(sec) { var m = Math.floor(sec / 60), r = sec % 60; return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r; }
 
   /* 答えのあとに見せる文化の知識 */
-  /* 答えと文化の解説：正しい取り札・絵・題名・国名・説明・だれが取ったか（くわしく見る → いつもの札の説明画面） */
+  /* 答えと文化の解説（札の場の上。スクロールすると一緒に動くので、下の札にかぶらない）
+     ・札の絵と取り札の小さな絵・題名・国名・説明。だれが取ったかはすぐ上の状態の行に出る
+     ・右の「閉じる／開く」で説明をたたむ（この端末に覚える） */
+  function knowOpen() { return store("karuta-know") !== "closed"; }
   function knowHTML(c, who, extra) {
-    return '<div class="know" role="note"><button type="button" class="know-cards" data-know="' + esc(c.id) + '" aria-label="' + esc(T("くわしく見る")) + '">' + face(c, "yomi") + face(c, "tori") + "</button>" +
-      '<div class="know-body"><p class="know-who">' + who + '</p><p class="know-h">' + kanaTag(c) + ruby(c.title) +
-      (c.country ? ' <span class="know-c">' + ruby(c.country) + "</span>" : "") + "</p>" +
-      (c.text ? '<p class="know-t">' + ruby(c.text) + "</p>" : "") + (extra || "") + "</div></div>";
+    var open = knowOpen();
+    return '<section class="know' + (open ? "" : " is-closed") + '" aria-label="' + esc(T("答えと解説")) + '">' +
+      '<div class="know-top"><button type="button" class="know-cards" aria-label="' + esc(T("くわしく見る")) + '">' +
+      face(c, "yomi").replace(' loading="lazy"', "") + face(c, "tori").replace(' loading="lazy"', "") + "</button>" +
+      '<p class="know-h">' + kanaTag(c) + ruby(c.title) + (c.country ? ' <span class="know-c">' + ruby(c.country) + "</span>" : "") + "</p>" +
+      (extra || "") +
+      '<button type="button" class="know-tg" aria-expanded="' + open + '" aria-label="' + esc(open ? T("説明を閉じる") : T("説明を開く")) + '">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>' +
+      '<div class="know-body">' + (c.text ? '<p class="know-t" title="' + esc(T("タップで全文")) + '">' + ruby(c.text) + "</p>" : "") + "</div></section>";
   }
+  /* パソコン（幅 760px 以上）：説明の文字の大きさを、札ごとに「だいたい1行半」になるように決める（20〜30px） */
+  function knowFit() {
+    var t = $(".know-t"); if (!t) return;
+    t.style.fontSize = "";
+    if (window.innerWidth < 760 || !t.clientWidth) return;
+    var probe = document.createElement("span"), f0 = 20;
+    probe.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;font-size:" + f0 + "px;font-weight:" + getComputedStyle(t).fontWeight + ";font-family:" + getComputedStyle(t).fontFamily;
+    probe.innerHTML = t.innerHTML; document.body.appendChild(probe);
+    var full = probe.getBoundingClientRect().width; probe.remove();
+    if (!full) return;
+    var fs = Math.max(20, Math.min(30, f0 * (1.5 * t.clientWidth) / full));
+    t.style.fontSize = fs.toFixed(1) + "px";
+  }
+  window.addEventListener("resize", function () { clearTimeout(knowFit.t); knowFit.t = setTimeout(knowFit, 120); });
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest && e.target.closest(".know-t");   /* スマホ：説明は3行まで。押すと全文 */
+    if (t) { t.closest(".know").classList.toggle("is-full"); return; }
+    var b = e.target.closest && e.target.closest(".know-tg"); if (!b) return;
+    var k = b.closest(".know"), open = k.classList.toggle("is-closed") === false;
+    store("karuta-know", open ? "open" : "closed");
+    b.setAttribute("aria-expanded", String(open));
+    b.setAttribute("aria-label", open ? T("説明を閉じる") : T("説明を開く"));
+  });
 
   /* ---------- 札を大きく見る窓 ----------
      ctx = { ids()：見られる札（場の順）, card(id), info()：状態の帯, can(id)：いま取れるか, take(id), key()：いまの札の番号 }
@@ -683,6 +796,8 @@
     opts = opts || {};
     lastFocus = document.activeElement;
     modalBody.innerHTML = html;
+    /* 窓の中の札の絵はすぐ読み込む（iPhone の Safari は、スクロールする箱の中の loading=lazy の絵を途中までしか描かないことがある） */
+    $$("img[loading=lazy]", modalBody).forEach(function (im) { im.loading = "eager"; });
     modal.hidden = false;
     document.body.style.overflow = "hidden";
     onModalClose = opts.onClose || null;
@@ -716,7 +831,7 @@
       "<figure>" + face(c, "yomiBack") + T("<figcaption>読み札（読み句）</figcaption></figure>") +
       "<figure>" + face(c, "tori") + T("<figcaption>取り札</figcaption></figure>") +
       "</div><div>" +
-      '<h2 id="modalTitle">' + kanaTag(c) + ruby(c.title) +
+      '<h2 id="modalTitle" class="one-line">' + kanaTag(c) + ruby(c.title) +
       (c.country ? '<span class="title-country">' + ruby(c.country) + "</span>" : "") + "</h2>" +
       (c.type === "special" ? T('<p class="notice">特別札：取り合いをせず、みんなで話し合う札です。</p>') : "") +
       (c.type === "free" ? T('<p class="notice">自由札：書いた人の言葉のまま表示します。</p>') : "") +
@@ -744,6 +859,64 @@
     });
   }
 
+
+  /* ---------------- 遊び方の自動ふりがな（日本語のときだけ） ----------------
+     遊び方の文章は英語・中国語の翻訳のキーにもなっているので、文章そのものは変えず、
+     表示するときに辞書でふりがなを付ける。すでにふりがながある所・キー表示・「漢字《かんじ》」の書き方の例には付けない */
+  var FURI = {
+    "全員同時": "ぜんいんどうじ", "全部表示": "ぜんぶひょうじ", "制限時間": "せいげんじかん", "不正解": "ふせいかい", "共通点": "きょうつうてん",
+    "札一覧": "ふだいちらん", "枚獲得": "まいかくとく", "正解者": "せいかいしゃ", "特別札": "とくべつふだ", "秒以内": "びょういない",
+    "終了後": "しゅうりょうご", "自由札": "じゆうふだ", "虫眼鏡": "むしめがね", "通常札": "つうじょうふだ", "一度": "いちど", "一覧": "いちらん",
+    "世界": "せかい", "保存": "ほぞん", "先生": "せんせい", "全員": "ぜんいん", "全部": "ぜんぶ", "写真": "しゃしん", "勝敗": "しょうはい",
+    "半分": "はんぶん", "参加": "さんか", "口頭": "こうとう", "名前": "なまえ", "回答": "かいとう", "国名": "こくめい", "地域": "ちいき",
+    "基本": "きほん", "場合": "ばあい", "場所": "ばしょ", "大切": "たいせつ", "対戦": "たいせん", "招待": "しょうたい", "拡大": "かくだい",
+    "授業": "じゅぎょう", "接続": "せつぞく", "操作": "そうさ", "教室": "きょうしつ", "文化": "ぶんか", "文字": "もじ", "時点": "じてん",
+    "時間": "じかん", "最大": "さいだい", "最後": "さいご", "枚数": "まいすう", "正解": "せいかい", "減点": "げんてん", "漢字": "かんじ",
+    "獲得": "かくとく", "画面": "がめん", "確認": "かくにん", "秒間": "びょうかん", "端末": "たんまつ", "終了": "しゅうりょう", "習慣": "しゅうかん",
+    "背景": "はいけい", "自分": "じぶん", "自動": "じどう", "表向": "おもてむ", "表示": "ひょうじ", "解説": "かいせつ", "説明": "せつめい",
+    "途中": "とちゅう", "間違": "まちが", "関係": "かんけい", "音量": "おんりょう",
+    "上": "あ", "並": "なら", "中": "ちゅう", "付": "つ", "作": "つく", "使": "つか", "先": "さき", "再": "さい", "分": "わ", "切": "き",
+    "別": "べつ", "前": "まえ", "勝": "か", "友": "とも", "取": "と", "句": "く", "各": "かく", "合": "あ", "同": "おな", "回": "かい",
+    "国": "くに", "多": "おお", "大": "おお", "学": "まな", "引": "ひ", "当": "あ", "待": "ま", "後": "あと", "思": "おも", "手": "て",
+    "押": "お", "数": "かず", "方": "かた", "早": "はや", "時": "とき", "暗": "くら", "暮": "く", "書": "か", "最": "もっと", "札": "ふだ",
+    "枚": "まい", "楽": "たの", "次": "つぎ", "正": "ただ", "気": "き", "決": "き", "点": "てん", "直": "なお", "知": "し", "短": "みじか",
+    "確": "たし", "秒": "びょう", "空": "あ", "競": "きそ", "答": "こた", "紙": "かみ", "組": "くみ", "絵": "え", "続": "つづ", "考": "かんが",
+    "聞": "き", "表": "おもて", "裏": "うら", "見": "み", "話": "はな", "読": "よ", "誰": "だれ", "赤": "あか", "込": "こ", "送": "おく",
+    "速": "はや", "進": "すす", "遊": "あそ", "違": "ちが", "選": "えら", "重": "かさ", "開": "ひら", "集": "あつ", "青": "あお", "音": "おと",
+    "人": "ひと", "出": "で", "入": "い", "終": "お"
+  };
+  var FURI_RE = new RegExp(Object.keys(FURI).sort(function (a, b) { return b.length - a.length; }).join("|"), "g");
+  function furiYomi(w, before, after) {
+    if (w === "人" && /[0-9０-９〜~]$/.test(before)) return "にん";
+    if (w === "出" && after.charAt(0) === "す") return "だ";
+    if (w === "入" && after.charAt(0) === "っ") return "はい";
+    return FURI[w];
+  }
+  function furi(root) {
+    if (LANG !== "ja" || !root) return root;
+    var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), list = [], n;
+    while ((n = walk.nextNode())) list.push(n);
+    list.forEach(function (t) {
+      var el = t.parentNode;
+      if (!el || el.closest("ruby, rt, kbd, script, style, video")) return;
+      var b = el.closest("b"); if (b && /《/.test(b.textContent)) return;   /* 「漢字《かんじ》」の書き方の例 */
+      var s = t.nodeValue; if (!/[\u4e00-\u9fff]/.test(s)) return;
+      var frag = document.createDocumentFragment(), last = 0;
+      s.replace(FURI_RE, function (w, i) {
+        var y = furiYomi(w, s.slice(0, i), s.slice(i + w.length));
+        if (!y) return w;
+        if (i > last) frag.appendChild(document.createTextNode(s.slice(last, i)));
+        var r = document.createElement("ruby"); r.appendChild(document.createTextNode(w));
+        var rt = document.createElement("rt"); rt.textContent = y; r.appendChild(rt);
+        frag.appendChild(r); last = i + w.length; return w;
+      });
+      if (last === 0) return;
+      if (last < s.length) frag.appendChild(document.createTextNode(s.slice(last)));
+      el.replaceChild(frag, t);
+    });
+    return root;
+  }
+
   /* ---------------- 遊び方（説明） ---------------- */
   /* 遊び方の文章を、読みやすい形にならべ直す（文章そのものは変えない）
      ・最初の段落 → 大きめの「ひとことで言うと」
@@ -753,12 +926,17 @@
   function helpHTML(key) {
     var box = document.createElement("div");
     box.innerHTML = HELP[key].html;
+    furi(box);
     var out = document.createElement("div"); out.className = "hl";
+    var leadDone = false;   /* 最初の段落＝紹介（リード）、そのあとの段落＝補足のメモ */
     var cards = document.createElement("div"); cards.className = "hl-cards";
     var card = null;
     Array.prototype.slice.call(box.childNodes).forEach(function (n) {
       var tag = n.nodeName;
       if (tag === "H3") {
+        /* 「01｜見出し」の番号は、見出しの上の小さなラベルに分ける */
+        var f0 = n.firstChild, mm = f0 && f0.nodeType === 3 && /^(\d{2})｜/.exec(f0.nodeValue);
+        if (mm) { f0.nodeValue = f0.nodeValue.slice(mm[0].length); var no = document.createElement("span"); no.className = "hl-no"; no.textContent = mm[1]; n.insertBefore(no, n.firstChild); }
         card = document.createElement("section"); card.className = "hl-card"; card.appendChild(n); cards.appendChild(card); return;
       }
       if (card) {
@@ -784,7 +962,8 @@
         }
         card.appendChild(n); return;
       }
-      if (tag === "P") { n.className = "hl-lead"; out.appendChild(n); return; }
+      if (tag === "P") { n.className = leadDone ? "hl-note" : "hl-lead"; leadDone = true; out.appendChild(n); return; }
+      if (tag === "OL" || tag === "UL") leadDone = true;
       if (tag === "OL") { n.className = "hl-steps"; out.appendChild(n); return; }
       if (tag === "UL") { n.className = "hl-list"; out.appendChild(n); return; }
       out.appendChild(n);
@@ -792,7 +971,29 @@
     /* カードの数で列を決める（左右対称に）：3枚までは1行、4枚は2×2、5枚以上は3列 */
     var n = cards.querySelectorAll(".hl-card:not(.hl-wide)").length;
     cards.setAttribute("data-cols", n <= 3 ? Math.max(1, n) : n === 4 ? 2 : 3);
-    if (cards.childNodes.length) out.appendChild(cards);
+    /* カードが2枚以上なら、1枚ずつ前後にめくる「デッキ」にする（01 → 02 …） */
+    var list = Array.prototype.slice.call(cards.children);
+    if (list.length >= 2) {
+      var deck = document.createElement("div"); deck.className = "hl-deck"; deck.setAttribute("data-i", "0");
+      deck.setAttribute("role", "region"); deck.setAttribute("aria-roledescription", EN ? "carousel" : ZH ? "轮播" : "カルーセル");
+      var view = document.createElement("div"); view.className = "hl-view";
+      cards.className = "hl-cards hl-track"; cards.removeAttribute("data-cols");
+      list.forEach(function (c, i) {
+        c.classList.add("hl-slide"); c.setAttribute("role", "group");
+        c.setAttribute("aria-label", (i + 1) + " / " + list.length);
+        if (i) { c.setAttribute("inert", ""); c.setAttribute("aria-hidden", "true"); } else c.classList.add("is-on");
+      });
+      view.appendChild(cards); deck.appendChild(view);
+      var pad2 = function (x) { return (x < 10 ? "0" : "") + x; };
+      var chev = function (d) { return '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' + (d < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7") + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; };
+      var nav = document.createElement("div"); nav.className = "hl-nav";
+      nav.innerHTML = '<button type="button" class="hl-prev" data-deck="-1" aria-label="' + (EN ? "Previous" : ZH ? "上一张" : "前へ") + '" disabled>' + chev(-1) + "</button>" +
+        '<div class="hl-mid"><span class="hl-count" aria-live="polite"><b>' + pad2(1) + "</b> / " + pad2(list.length) + "</span>" +
+        '<span class="hl-dots">' + list.map(function (_, i) { return '<button type="button" data-deck-to="' + i + '" aria-label="' + (i + 1) + '"' + (i ? "" : ' aria-current="true"') + "></button>"; }).join("") + "</span></div>" +
+        '<button type="button" class="hl-next" data-deck="1" aria-label="' + (EN ? "Next" : ZH ? "下一张" : "次へ") + '">' + chev(1) + "</button>";
+      deck.appendChild(nav);
+      out.appendChild(deck);
+    } else if (cards.childNodes.length) out.appendChild(cards);
     return out.outerHTML;
   }
   var HELP = {
@@ -808,7 +1009,7 @@
       T("<li>取った札の数がいちばん多い人の勝ちです。</li></ol>") +
       T("<h3>特別札（を・ん）</h3><p>取り合いをせず、それまでに出てきた札をもとに、みんなで話し合う札です。</p>") +
       "<h3><span class=\"ic inline\">" + ICON.speaker + T("</span>ボタン</h3><p>押すと札を読み上げます。音が出ないときは、端末のマナーモードや音量を確かめてください。</p>") },
-    present: { name: T("授業モード"), html:
+    present: { name: EN ? "Classroom" : T("授業モード"), html:   // 英語はタブを短く（スマホで2行の対称なタブに収める）
       T("<p>教室のプロジェクターや大きな画面で使うモードです。先生が操作し、みんなは紙のカルタや口頭で答えます。</p><ol>") +
       T("<li>読み札の絵と読み句が表示されます。<span class=\"ic inline\">") + ICON.speaker + T("</span>で読み上げます。</li>") +
       T("<li>みんなに「どの取り札かな？」と聞きます。</li>") +
@@ -855,12 +1056,61 @@
       T("<p>漢字に読みを付けたいときは「<b>漢字《かんじ》</b>」のように書きます。</p>") +
       T("<p>自由札はこの端末のブラウザに保存されます。別の端末で使うときは「ファイルに書き出す」→「ファイルから読み込む」を使ってください。</p>") }
   };
+  /* 遊び方のデッキ：前後のボタン・点・スワイプ・左右キーでめくる */
+  function deckGo(deck, i) {
+    var slides = $$(".hl-slide", deck), n = slides.length;
+    i = Math.max(0, Math.min(n - 1, i));
+    deck.setAttribute("data-i", i);
+    $(".hl-track", deck).style.transform = "translateX(" + (-100 * i) + "%)";
+    slides.forEach(function (c, k) {
+      c.classList.toggle("is-on", k === i); c.classList.toggle("is-before", k < i); c.classList.toggle("is-after", k > i);
+      if (k === i) { c.removeAttribute("inert"); c.removeAttribute("aria-hidden"); } else { c.setAttribute("inert", ""); c.setAttribute("aria-hidden", "true"); }
+    });
+    var b = $(".hl-count b", deck); if (b) b.textContent = (i + 1 < 10 ? "0" : "") + (i + 1);
+    $$("[data-deck-to]", deck).forEach(function (d, k) { if (k === i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
+    $(".hl-prev", deck).disabled = i === 0; $(".hl-next", deck).disabled = i === n - 1;
+    deckFit(deck);
+  }
+  /* 枠の高さは「いまの1枚」に合わせる（短い説明のときに大きな空きが出ないように） */
+  function deckFit(deck) {
+    var on = $(".hl-slide.is-on", deck), v = $(".hl-view", deck); if (!on || !v) return;
+    var cs = getComputedStyle(v);
+    v.style.height = (on.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)) + "px";
+  }
+  function deckFitAll() { $$(".hl-deck").forEach(deckFit); }
+  window.addEventListener("resize", deckFitAll);
+  new MutationObserver(function (ms) {
+    for (var k = 0; k < ms.length; k++) for (var j = 0; j < ms[k].addedNodes.length; j++) {
+      var nd = ms[k].addedNodes[j];
+      if (nd.nodeType === 1 && (nd.matches(".hl-deck") || nd.querySelector(".hl-deck"))) { requestAnimationFrame(deckFitAll); return; }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-deck], [data-deck-to]"); if (!b) return;
+    var deck = b.closest(".hl-deck"); if (!deck) return;
+    var i = +deck.getAttribute("data-i");
+    deckGo(deck, b.hasAttribute("data-deck-to") ? +b.getAttribute("data-deck-to") : i + (+b.getAttribute("data-deck")));
+  });
+  document.addEventListener("keydown", function (e) {
+    var deck = e.target.closest && e.target.closest(".hl-deck"); if (!deck) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); deckGo(deck, +deck.getAttribute("data-i") + (e.key === "ArrowLeft" ? -1 : 1)); }
+  });
+  var deckTouch = null;
+  document.addEventListener("touchstart", function (e) {
+    var v = e.target.closest && e.target.closest(".hl-view"); if (!v || e.touches.length !== 1) { deckTouch = null; return; }
+    deckTouch = { deck: v.closest(".hl-deck"), x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (!deckTouch) return; var t = e.changedTouches[0], dx = t.clientX - deckTouch.x, dy = t.clientY - deckTouch.y, d = deckTouch.deck; deckTouch = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) deckGo(d, +d.getAttribute("data-i") + (dx < 0 ? 1 : -1));
+  }, { passive: true });
   function openHelp(tab) {
     tab = HELP[tab] ? tab : "basic";
     var tabs = Object.keys(HELP).map(function (k) {
       return '<button type="button" class="chip" data-tab="' + k + '" aria-pressed="' + (k === tab) + '">' + HELP[k].name + "</button>";
     }).join("");
     openModal(T('<div class="help"><h2 id="modalTitle">遊び方</h2><div class="help-tabs">') + tabs + '</div><div id="helpBody">' + helpHTML(tab) + "</div></div>", { letter: true });
+    furi($(".help h2", modalBody)); furi($(".help-tabs", modalBody));
     $$("[data-tab]", modalBody).forEach(function (b) {
       b.addEventListener("click", function () {
         $$("[data-tab]", modalBody).forEach(function (x) { x.setAttribute("aria-pressed", x === b); });
@@ -1025,6 +1275,7 @@
     // ホーム専用の見た目（透明で浮いたヘッダー）は、毎回ページに合わせて付け外しする
     // （前のページの後片づけに頼らない。iPhone の Safari でホームの見た目が残る問題の対策）
     document.body.classList.toggle("is-home", view === viewHome);
+    document.body.setAttribute("data-route", ROUTES[path] ? (path || "home") : "home");   // ページ見出しの上の小さな英字ラベル（CSS）用
     TTS.stop(); closeModal(); closeNav();
     $$(".site-nav a").forEach(function (a) {
       var p = a.getAttribute("href").replace(/^#\/?/, "");
@@ -1055,9 +1306,9 @@
       "#/present": "课堂模式", "#/cpu": "人机对战", "#/online": "好友对战" };
     $$(".site-nav a").forEach(function (a) { var t = NAV_ZH[a.getAttribute("href")]; if (t) a.innerHTML = '<ruby>' + t + '<rt aria-hidden="true">&nbsp;</rt></ruby>'; });
     $("#siteNav").setAttribute("aria-label", "主菜单");
-    $(".logo").setAttribute("aria-label", "Atarimae — 日常文化歌牌 — 首页");
+    $(".logo").setAttribute("aria-label", "World Karuta / Atarimae — 日常文化歌牌 — 首页");
     $(".skip").textContent = "跳到正文";
-    var ftz = $(".site-footer p"); if (ftz) ftz.textContent = "日常文化歌牌 — 发现世界文化的歌牌游戏";
+    var ftz = $(".site-footer p"); if (ftz) ftz.innerHTML = '<span class="ft-title">日常文化歌牌</span><span class="ft-sub">发现世界文化的歌牌游戏</span>';
     $(".modal-close").setAttribute("aria-label", "关闭");
     var mdz = document.querySelector('meta[name="description"]');
     if (mdz) mdz.setAttribute("content", "日常文化歌牌：边玩边认识世界各地的文化。可以朗读卡牌，有课堂模式、人机对战、在线好友对战，还能制作自己的自由牌。");
@@ -1067,9 +1318,9 @@
       "#/present": "Classroom Mode", "#/cpu": "vs. Robot", "#/online": "Play Together" };
     $$(".site-nav a").forEach(function (a) { var t = NAV_EN[a.getAttribute("href")]; if (t) a.innerHTML = '<ruby>' + t + '<rt aria-hidden="true">&nbsp;</rt></ruby>'; });
     $("#siteNav").setAttribute("aria-label", "Main menu");
-    $(".logo").setAttribute("aria-label", "Atarimae — Everyday Culture Karuta — Home");
+    $(".logo").setAttribute("aria-label", "World Karuta / Atarimae — Everyday Culture Karuta — Home");
     $(".skip").textContent = "Skip to content";
-    var ft = $(".site-footer p"); if (ft) ft.textContent = "Everyday Culture Karuta — a karuta game for discovering cultures";
+    var ft = $(".site-footer p"); if (ft) ft.innerHTML = '<span class="ft-title">Everyday Culture Karuta</span><span class="ft-sub">A karuta game for discovering cultures</span>';
     $(".modal-close").setAttribute("aria-label", "Close");
     var md = document.querySelector('meta[name="description"]');
     if (md) md.setAttribute("content", "Everyday Culture Karuta: a fun way to explore cultures around the world. Read-aloud cards, Classroom Mode, vs. Robot, Play Together online, and your own Free Cards.");
@@ -1353,7 +1604,7 @@
       '<div class="gd-small"><figure>' + face(c, "yomiBack") + "<figcaption>" + ruby(T("読《よ》み札《ふだ》（裏《うら》）")) + "</figcaption></figure>" +
       "<figure>" + face(c, "tori") + "<figcaption>" + ruby(T("取《と》り札《ふだ》")) + "</figcaption></figure></div></div>" +
       '<div class="gd-info"><p class="gd-no">' + String(i + 1).padStart(2, "0") + " / " + String(cards.length).padStart(2, "0") + (c.type === "free" ? ' <span class="badge" style="background:var(--gold)">' + ruby(T("自由札《じゆうふだ》")) + "</span>" : "") + (c.type === "special" ? ' <span class="badge" style="background:var(--gold)">' + ruby(T("特別札《とくべつふだ》")) + "</span>" : "") + "</p>" +
-      '<h2 id="modalTitle" class="gd-title">' + kanaTag(c) + ruby(c.title) +
+      '<h2 id="modalTitle" class="gd-title one-line">' + kanaTag(c) + ruby(c.title) +
       (c.country ? '<span class="title-country">' + ruby(c.country) + "</span>" : "") + "</h2>" +
       '<div class="text-block"><div class="label"><span>' + ruby(T("読《よ》み札《ふだ》")) + "</span>" + speakBtn(T("読み札を読み上げる"), 'data-speak="yomi"') + '</div><div class="yomi-text">' + lines(c.yomi) + "</div></div>" +
       '<div class="text-block tori"><div class="label"><span>' + ruby(T("説明《せつめい》")) + "</span>" + speakBtn(T("説明文を読み上げる"), 'data-speak="text"') + '</div><p class="long-text">' + ruby(c.text) + "</p></div>" +
@@ -1383,6 +1634,7 @@
       '<section class="panel help letter"><div class="help-tabs" role="group">' + tabs.map(function (k, n) { return '<button type="button" class="chip" data-ht="' + k + '" aria-pressed="' + (n === 0) + '">' + HELP[k].name + "</button>"; }).join("") +
       '</div><div id="howBody">' + helpHTML(tabs[0]) + "</div></section>" +
       '<div class="btn-row" style="margin-top:18px"><a class="btn btn-primary" href="#/">' + ruby(T("ホームに戻《もど》る")) + "</a></div></div>";
+    furi($(".howto-wrap .help-tabs"));
     $$("[data-ht]").forEach(function (b) {
       b.onclick = function () { $$("[data-ht]").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); $("#howBody").innerHTML = helpHTML(b.getAttribute("data-ht")); };
     });
@@ -1672,7 +1924,7 @@
         r("level", "easy", T("かんたん"), "") + r("level", "normal", T("ふつう"), "") + r("level", "hard", T("むずかしい"), "") + "</div></fieldset>" +
 
         '<label class="check"><input type="checkbox" name="auto"' + (opt.auto && TTS.supported ? " checked" : "") + (TTS.supported ? "" : " disabled") + "> " + ruby(T("札《ふだ》を自動《じどう》で読《よ》み上《あ》げる")) +
-        '<small class="hint" style="display:block;margin:0">' + ruby(T("オフにすると、読《よ》み句《く》の文字《もじ》だけが出《で》ます（")) + '<span class="ic inline">' + ICON.speaker + "</span>" + ruby(T("で読《よ》み上《あ》げもできます）")) + "</small></label>" +
+        '<small class="hint one-line" style="display:block;margin:0">' + ruby(T("オフにすると文字《もじ》だけ（")) + '<span class="ic inline">' + ICON.speaker + "</span>" + ruby(T("で読《よ》み上《あ》げ）")) + "</small></label>" +
         (TTS.supported ? "" : '<p class="notice">' + ruby(T("このブラウザは読《よ》み上《あ》げに対応《たいおう》していません。読《よ》み句《く》の文字《もじ》を見《み》て遊《あそ》んでください。")) + "</p>") +
         '<div class="btn-row"><button class="btn btn-primary btn-lg" type="submit">' + ruby(T("対戦《たいせん》スタート")) + "</button></div>" +
         "</form></div>";
@@ -1702,13 +1954,13 @@
         '<div class="mid"><span class="vs-badge">VS</span><span class="prog" id="prog"></span></div>' +
         T('<div class="side bot" id="sideBot"><b class="pts" id="sCpu" aria-live="polite">0</b><span class="who">ロボット</span><span class="avatar" aria-hidden="true">') + ICON.robot + '</span><span class="lead-tag">' + ruby(T("リード")) + "</span></div>" +
         "</div>" +
-        '<div class="reader"><div class="mini"><div class="kcard"><img src="img/front/02.webp" alt=""></div></div><div class="reader-text" id="rText" aria-live="polite"></div>' +
+        '<div class="reader"><div class="mini"><div class="kcard"><img src="img/front/02.webp" alt=""></div></div><div class="reader-text one-line" data-fit-min=".55" id="rText" aria-live="polite"></div>' +
         speakBtn(T("もう一度読み上げる"), 'id="again"') + "</div>" +
-        '<div class="timebar" aria-hidden="true"><i id="tb"></i></div>' +
-        '<div class="btn-row" style="justify-content:space-between"><div class="status-line" id="status" role="status"></div>' +
+        '<div class="cue" id="cue"><div class="status-line" id="status" role="status"></div>' + CUE_TIME +
         '<button type="button" class="btn btn-sm" id="hint">' + ic("bulb") + ruby(T("ヒント")) + "</button></div>" +
-        '<div id="know"></div>' +
+        '<div class="timebar" aria-hidden="true"><i id="tb"></i></div>' +
         "</div>" +
+        '<div id="know"></div>' +   /* 答えと解説：上に固定される所の外に置く（下の札にかぶらない） */
         '<div class="field" id="field">' + S.field.map(slotHTML).join("") + "</div></div>";
       $("#quit").onclick = function () { ask(T("対戦をやめますか？"), T("やめる")).then(function (y) { if (y && alive) setup(); }); };
       $("#again").onclick = function () { if (S.round) speakCard(S.round.card, "yomi", $("#again")); };
@@ -1737,7 +1989,7 @@
         can: r.over ? null : r.stage === "think" ? (r.youEarly ? false : null) : !r.youLocked, why: r.youEarly ? "early" : "miss",
         score: ruby(T("あなた")) + " <b>" + fmtScore(S.you) + "</b> : <b>" + fmtScore(S.cpu) + "</b> " + ruby(T("ロボット")) };
     }
-    function gstat() { var g = $("#gstat"); if (g && S && S.round) g.innerHTML = gstatHTML(info()); }
+    function gstat() { var g = $("#gstat"); if (g && S && S.round) { var x = info(); g.innerHTML = gstatHTML(x); cueSync(x); } }
     /* 場の札のボタンの状態（読み上げ中：押すとフライング／取る時間：押せる／考える時間・取れない：押せない） */
     function fieldState() {
       var f = $("#field"), r = S && S.round; if (!f || !r) return;
@@ -1775,7 +2027,7 @@
 
     function next() {
       clearTimers();
-      $$(".fcard.took-you, .fcard.took-cpu, .fcard.correct", $("#field")).forEach(function (b) { b.classList.add("gone"); b.disabled = true; });
+      $$(".fcard.took-you, .fcard.took-cpu, .fcard.correct", $("#field")).forEach(function (b) { b.classList.add("gone"); b.disabled = true; b.parentNode.classList.add("is-gone"); });   /* 取られた札の枠ごと消して、空きをつめる */
       $$(".fcard", $("#field")).forEach(function (b) { b.classList.remove("dim", "wrong"); if (!b.classList.contains("gone")) b.querySelector(".mark").textContent = ""; });
       Peek.close(); $("#know").innerHTML = ""; stopReveal();
       S.i++;
@@ -1906,8 +2158,8 @@
     function showKnow(round, who) {
       fieldState();
       var line = who === "you" ? ruby(T("あなたが札《ふだ》を獲得《かくとく》しました！")) : who === "cpu" ? ruby(T("ロボットが札《ふだ》を獲得《かくとく》しました！")) : ruby(T("正解者《せいかいしゃ》はいませんでした。"));
-      $("#know").innerHTML = knowHTML(round.card, line, '<div class="know-next"><button type="button" class="btn btn-sm" id="knowNext">' + ruby(T("次《つぎ》の札《ふだ》へ")) + "</button></div>");
-      $("#knowNext").onclick = function () { if (round === S.round) { clearTimers(); next(); } };
+      $("#know").innerHTML = knowHTML(round.card, line);   /* 正しい札の内容だけを見せる窓（次の札へは自動で進む） */
+      knowFit();
       $(".know-cards").onclick = function () { showDetail(round.card); };
       later(function () { if (round === S.round) next(); }, AFTER_MS);
     }
@@ -2344,13 +2596,13 @@
   function viewOnline() {
     document.title = T("みんなで対戦｜当たり前カルタ");
     main.innerHTML = '<div class="setup">' + pageHead(T("みんなで対戦《たいせん》"), "online") +
-      '<p class="lead">' + ruby(T("招待《しょうたい》リンクを共有《きょうゆう》して、2〜6人《にん》でカルタ対戦《たいせん》ができます。")) + "</p>" +
+      '<p class="lead one-line">' + ruby(T("招待《しょうたい》リンクを共有《きょうゆう》して、2〜6人《にん》で対戦《たいせん》できます。")) + "</p>" +
       '<div class="notice" id="noServer" hidden>' + ruby(T("この画面《がめん》ではオンライン対戦《たいせん》が使《つか》えません。Cloudflare に公開《こうかい》したサイト（またはローカルサーバー）で開《ひら》いてください。")) + "</div>" +
       T('<div class="entry-grid" role="group" aria-label="えらぶ">') +
       '<button type="button" class="entry-card" data-entry="make" aria-pressed="false"><span class="mode-icon" style="background:var(--red)" aria-hidden="true">' + ICON.users + "</span>" +
-      "<h3>" + ruby(T("ルームを作《つく》る")) + "</h3><p>" + ruby(T("ルームを作《つく》って、招待《しょうたい》リンクを友《とも》だちに送《おく》ります。")) + "</p></button>" +
+      "<h3>" + ruby(T("ルームを作《つく》る")) + "</h3><p class=\"one-line\">" + ruby(T("ルームを作《つく》って、招待《しょうたい》リンクを送《おく》ります。")) + "</p></button>" +
       '<button type="button" class="entry-card" data-entry="join" aria-pressed="false"><span class="mode-icon" style="background:var(--blue)" aria-hidden="true">' + ICON.upload.replace("M12 20V9M7 13.5l5-5 5 5M5 4h14", "M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M14 8l4 4-4 4M18 12H9") + "</span>" +
-      "<h3>" + ruby(T("ルームに参加《さんか》する")) + "</h3><p>" + ruby(T("もらった招待《しょうたい》リンク（またはルームコード）で入《はい》ります。")) + "</p></button>" +
+      "<h3>" + ruby(T("ルームに参加《さんか》する")) + "</h3><p class=\"one-line\">" + ruby(T("招待《しょうたい》リンクかルームコードで入《はい》ります。")) + "</p></button>" +
       "</div>" +
       '<form class="panel form" id="entryForm" hidden></form></div>';
     var mode = null;
@@ -2656,10 +2908,10 @@
         }
         return;
       }
-      $("#mpTop").innerHTML = '<div class="reader"><div class="mini">' + face(c, "yomi") + '</div><div class="reader-text" id="rText" aria-live="polite"' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</div>" +
+      $("#mpTop").innerHTML = '<div class="reader"><div class="mini">' + face(c, "yomi") + '</div><div class="reader-text one-line" data-fit-min=".55" id="rText" aria-live="polite"' + (c.type === "free" && c.lang ? ' lang="' + esc(c.lang.slice(0, 2)) + '"' : "") + ">" + lines(c.yomi) + "</div>" +
         speakBtn(T("もう一度読み上げる"), 'id="again"') + "</div>" +
-        '<div class="timebar" aria-hidden="true"><i id="tb"></i></div><div class="status-line" id="status" role="status"></div><div id="know"></div>';
-      $("#mpBody").innerHTML = '<div class="field" id="field">' + S.field.map(function (id) { return slotHTML(cardOf(id)); }).join("") + "</div>";
+        '<div class="cue" id="cue"><div class="status-line" id="status" role="status"></div>' + CUE_TIME + '</div><div class="timebar" aria-hidden="true"><i id="tb"></i></div>';
+      $("#mpBody").innerHTML = '<div id="know"></div><div class="field" id="field">' + S.field.map(function (id) { return slotHTML(cardOf(id)); }).join("") + "</div>";
       $("#again").onclick = function () { speakCard(c, "yomi", $("#again")); };
       bindField($("#field"), mpTake, function (id) { Peek.open(id, peekCtx); });
       /* 読み上げ：読み終わり（取れる時刻）はサーバーが決めて全員同じ。この端末の声は合図に使わない */
@@ -2714,7 +2966,7 @@
         can: r.over ? null : stage === "think" ? ((r.early || []).indexOf(pid) !== -1 ? false : null) : !mine,
         why: (r.early || []).indexOf(pid) !== -1 ? "early" : "miss", score: score };
     }
-    function gstat() { var g = $("#gstat"); if (g && S && (S.phase === "play" || S.phase === "discuss")) g.innerHTML = gstatHTML(mpInfo()); }
+    function gstat() { var g = $("#gstat"); if (g && S && (S.phase === "play" || S.phase === "discuss")) { var x = mpInfo(); g.innerHTML = gstatHTML(x); cueSync(x); } }
 
     function updateGame() {
       $("#mpScores").innerHTML = scoreRow();
@@ -2723,7 +2975,7 @@
       var r = S.round, st = $("#status");
       (S.gone || []).forEach(function (id) {
         var b = $('.fcard[data-id="' + id + '"]', $("#field"));
-        if (b && !(r && r.id === id && r.over)) { b.classList.add("gone"); b.disabled = true; }
+        if (b && !(r && r.id === id && r.over)) { b.classList.add("gone"); b.disabled = true; if (b.parentNode.classList.contains("fslot")) b.parentNode.classList.add("is-gone"); }
       });
       if (!r) return;
       var mine = r.locked.indexOf(pid) !== -1, early = mine && (r.early || []).indexOf(pid) !== -1;
@@ -2746,6 +2998,7 @@
         var wp = r.winner && playerOf(r.winner);
         if (fresh && $("#know")) {
           $("#know").innerHTML = knowHTML(cardOf(r.id), whoLine(wp));
+          knowFit();
           $(".know-cards").onclick = function () { showDetail(cardOf(r.id)); };
         }
         var b = $('.fcard[data-id="' + r.id + '"]', $("#field"));
